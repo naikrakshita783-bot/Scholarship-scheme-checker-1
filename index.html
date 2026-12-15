@@ -198,6 +198,86 @@
     .flex-between { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
     .flex-gap { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 
+    /* Large mobile-friendly file upload */
+    .doc-upload-box {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 14px;
+      background: var(--bg);
+      margin-bottom: 12px;
+    }
+    .file-picker-zone {
+      display: block;
+      width: 100%;
+      padding: 12px;
+      border: 2px dashed var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .file-picker-zone:hover { border-color: var(--primary); background: var(--primary-soft); }
+    .file-input-big {
+      display: block;
+      width: 100%;
+      min-height: 48px;
+      font-size: 14px;
+      color: var(--ink-muted);
+      cursor: pointer;
+    }
+    .file-input-big::file-selector-button {
+      min-height: 44px;
+      padding: 10px 18px;
+      margin-right: 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--primary);
+      background: var(--primary);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .file-input-big::file-selector-button:hover { background: var(--primary-hover); }
+    .doc-success-box {
+      margin-top: 10px;
+      padding: 12px;
+      border-radius: var(--radius-sm);
+      background: var(--success-soft);
+      border: 1px solid var(--success-border);
+      color: var(--success);
+      font-size: 13px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .doc-preview-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+    .doc-thumb {
+      width: 48px; height: 48px; object-fit: cover;
+      border-radius: 6px; border: 1px solid var(--success-border); background: #fff; flex-shrink: 0;
+    }
+    .doc-warn-box {
+      margin-top: 8px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--warn-soft);
+      border: 1px solid var(--warn-border);
+      color: var(--warn);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .doc-err-box {
+      margin-top: 8px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--danger-soft);
+      border: 1px solid var(--danger-border);
+      color: var(--danger);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
     @media (max-width: 900px) {
       .grid-3, .grid-4, .grid-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
@@ -205,7 +285,8 @@
       .grid-2, .grid-3, .grid-4, .grid-5 { grid-template-columns: 1fr; }
       .navbar-inner { gap: 10px; }
       .nav-links { gap: 14px; }
-      .auth-card { padding: 22px; }
+      .auth-card { padding: 20px; }
+      .file-input-big::file-selector-button { width: 100%; display: block; margin: 0 0 8px 0; }
     }
   </style>
 </head>
@@ -427,6 +508,21 @@
         loginSuccessMsg: '',
         loginErrorMsg: '',
         signupNotice: '',
+        signupValues: {
+          fullName: '',
+          email: '',
+          mobile: '',
+          dateOfBirth: '',
+          password: '',
+          confirmPassword: '',
+          confirmDocs: false
+        },
+        aadhaarFile: null,
+        incomeFile: null,
+        casteFile: null,
+        aadhaarError: '',
+        incomeError: '',
+        casteError: '',
         forgotInfo: '',
         forgotNotice: '',
         dashboardBanner: '',
@@ -727,6 +823,19 @@
         if (idx >= 0) users[idx] = user;
         else users.unshift(user);
         writeJson(KEYS.users, users);
+
+        if (data.aadhaarDoc || data.incomeDoc || data.casteDoc) {
+          saveVault({
+            userId: user.id,
+            aadharMasked: 'XXXX-XXXX-0000',
+            confirmedGenuine: true,
+            marksCard: null,
+            incomeCertificate: data.incomeDoc || null,
+            aadharCard: data.aadhaarDoc || null,
+            casteCertificate: data.casteDoc || null,
+            updatedAt: new Date().toISOString()
+          });
+        }
         return user;
       }
 
@@ -794,7 +903,8 @@
           var compact = Object.assign({}, record, {
             marksCard: record.marksCard ? Object.assign({}, record.marksCard, { dataUrl: undefined }) : null,
             incomeCertificate: record.incomeCertificate ? Object.assign({}, record.incomeCertificate, { dataUrl: undefined }) : null,
-            aadharCard: record.aadharCard ? Object.assign({}, record.aadharCard, { dataUrl: undefined }) : null
+            aadharCard: record.aadharCard ? Object.assign({}, record.aadharCard, { dataUrl: undefined }) : null,
+            casteCertificate: record.casteCertificate ? Object.assign({}, record.casteCertificate, { dataUrl: undefined }) : null
           });
           if (idx >= 0) list[idx] = compact;
           else list[0] = compact;
@@ -1102,55 +1212,131 @@
         );
       }
 
+      function isSameDocEntry(a, b) {
+        if (!a || !b) return false;
+        return a.name === b.name && a.size === b.size;
+      }
+
+      function allThreeSameSignupDocs() {
+        return (
+          uiState.aadhaarFile &&
+          uiState.incomeFile &&
+          uiState.casteFile &&
+          isSameDocEntry(uiState.aadhaarFile, uiState.incomeFile) &&
+          isSameDocEntry(uiState.incomeFile, uiState.casteFile)
+        );
+      }
+
       function renderSignup() {
+        var sv = uiState.signupValues;
         var noticeHtml = uiState.signupNotice
           ? '<div role="status" class="alert alert-warn">' + esc(uiState.signupNotice) + '</div>'
           : '';
+        var duplicateErrorHtml = allThreeSameSignupDocs()
+          ? '<div role="alert" class="alert alert-error">❌ Same file uploaded for all documents. Please upload different documents</div>'
+          : '';
         var today = new Date().toISOString().split('T')[0];
+
+        var lenOk = sv.password.length >= 8;
+        var capOk = /[A-Z]/.test(sv.password);
+        var numOk = /[0-9]/.test(sv.password);
+        var spcOk = /[^A-Za-z0-9]/.test(sv.password);
+
+        function renderDocField(key, title, inputId, fileState, slotError) {
+          var errBox = slotError
+            ? '<div role="alert" class="doc-err-box">' + esc(slotError) + '</div>'
+            : '';
+          var uploadedBox = '';
+          var warnBox = '';
+          if (fileState) {
+            var thumb = fileState.isImage && fileState.previewUrl
+              ? '<img src="' + esc(fileState.previewUrl) + '" alt="Preview of ' + esc(fileState.name) + '" class="doc-thumb" />'
+              : '';
+            uploadedBox =
+              '<div class="doc-success-box">' +
+                '<div class="doc-preview-left">' +
+                  thumb +
+                  '<div style="min-width:0;word-break:break-word;">✅ File Uploaded: <strong>' + esc(fileState.name) + '</strong> - <span class="mono">' + esc(fileState.sizeKB) + ' KB</span></div>' +
+                '</div>' +
+                '<button type="button" class="btn btn-secondary btn-sm" data-remove-signup-doc="' + key + '">Remove</button>' +
+              '</div>';
+            if (fileState.warning) {
+              warnBox = '<div role="status" class="doc-warn-box">' + esc(fileState.warning) + '</div>';
+            }
+          }
+
+          return (
+            '<div class="doc-upload-box">' +
+              '<label class="form-label" for="' + inputId + '" style="margin-bottom:8px;">' + esc(title) + '</label>' +
+              '<label class="file-picker-zone" for="' + inputId + '">' +
+                '<input id="' + inputId + '" type="file" accept=".jpg,.png,.pdf" class="file-input-big" data-signup-doc="' + key + '" />' +
+                '<span class="text-xs muted" style="display:block;margin-top:6px;">Accepted: JPG, PNG, PDF · Max size: 5MB</span>' +
+              '</label>' +
+              errBox +
+              uploadedBox +
+              warnBox +
+            '</div>'
+          );
+        }
 
         return (
           '<div class="auth-wrap">' +
-            '<div class="card auth-card auth-card-lg">' +
+            '<div class="card auth-card auth-card-lg" style="max-width:600px;">' +
               '<h1 class="page-title" style="font-size:24px;">Sign Up</h1>' +
-              '<p class="page-sub" style="margin-bottom:20px;">Create your student account to check eligibility and manage documents.</p>' +
+              '<p class="page-sub" style="margin-bottom:20px;">Create your student account and upload your verification documents.</p>' +
               noticeHtml +
+              duplicateErrorHtml +
               '<form id="signup-form">' +
                 '<div class="form-group">' +
                   '<label class="form-label" for="su-name">Full Name</label>' +
-                  '<input class="form-control" id="su-name" type="text" required placeholder="e.g. Aarav Sharma" />' +
+                  '<input class="form-control" id="su-name" type="text" required value="' + esc(sv.fullName) + '" placeholder="e.g. Aarav Sharma" />' +
                 '</div>' +
                 '<div class="grid-2">' +
                   '<div class="form-group">' +
                     '<label class="form-label" for="su-email">Email</label>' +
-                    '<input class="form-control" id="su-email" type="email" required placeholder="you@example.com" />' +
+                    '<input class="form-control" id="su-email" type="email" required value="' + esc(sv.email) + '" placeholder="you@example.com" />' +
                   '</div>' +
                   '<div class="form-group">' +
                     '<label class="form-label" for="su-mobile">Mobile</label>' +
-                    '<input class="form-control mono" id="su-mobile" type="tel" maxlength="10" required placeholder="9876543210" />' +
+                    '<input class="form-control mono" id="su-mobile" type="tel" maxlength="10" required value="' + esc(sv.mobile) + '" placeholder="9876543210" />' +
                   '</div>' +
                 '</div>' +
                 '<div class="form-group">' +
                   '<label class="form-label" for="su-dob">Date of Birth</label>' +
-                  '<input class="form-control" id="su-dob" type="date" max="' + today + '" required />' +
+                  '<input class="form-control" id="su-dob" type="date" max="' + today + '" required value="' + esc(sv.dateOfBirth) + '" />' +
                 '</div>' +
                 '<div class="form-group">' +
                   '<label class="form-label" for="su-password">Password</label>' +
                   '<div class="input-wrap">' +
-                    '<input class="form-control" id="su-password" type="password" required placeholder="Create a password" style="padding-right:58px;" />' +
+                    '<input class="form-control" id="su-password" type="password" required value="' + esc(sv.password) + '" placeholder="Create a password" style="padding-right:58px;" />' +
                     '<button type="button" class="input-toggle" data-toggle="su-password">Show</button>' +
                   '</div>' +
                   '<div class="pw-checks" id="su-pw-checks">' +
-                    '<div class="pw-check" data-rule="len">• Min 8 characters</div>' +
-                    '<div class="pw-check" data-rule="cap">• 1 capital letter</div>' +
-                    '<div class="pw-check" data-rule="num">• 1 number</div>' +
-                    '<div class="pw-check" data-rule="spc">• 1 special character</div>' +
+                    '<div class="pw-check ' + (lenOk ? 'ok' : '') + '" data-rule="len">• Min 8 characters</div>' +
+                    '<div class="pw-check ' + (capOk ? 'ok' : '') + '" data-rule="cap">• 1 capital letter</div>' +
+                    '<div class="pw-check ' + (numOk ? 'ok' : '') + '" data-rule="num">• 1 number</div>' +
+                    '<div class="pw-check ' + (spcOk ? 'ok' : '') + '" data-rule="spc">• 1 special character</div>' +
                   '</div>' +
                 '</div>' +
                 '<div class="form-group">' +
                   '<label class="form-label" for="su-confirm">Confirm Password</label>' +
-                  '<input class="form-control" id="su-confirm" type="password" required placeholder="Re-enter password" />' +
+                  '<input class="form-control" id="su-confirm" type="password" required value="' + esc(sv.confirmPassword) + '" placeholder="Re-enter password" />' +
                 '</div>' +
-                '<button type="submit" class="btn btn-primary btn-block">Sign Up</button>' +
+                '<hr class="divider" />' +
+                '<div style="margin-bottom:14px;">' +
+                  '<h2 style="font-size:16px;margin:0 0 4px;">Upload Documents</h2>' +
+                  '<p class="text-xs muted" style="margin:0;">Upload Aadhaar Card, Income Certificate, and Caste Certificate (JPG, PNG, or PDF, max 5MB).</p>' +
+                '</div>' +
+                renderDocField('aadhaarFile', '1. Aadhaar Card', 'su-aadhaar-file', uiState.aadhaarFile, uiState.aadhaarError) +
+                renderDocField('incomeFile', '2. Income Certificate', 'su-income-file', uiState.incomeFile, uiState.incomeError) +
+                renderDocField('casteFile', '3. Caste Certificate', 'su-caste-file', uiState.casteFile, uiState.casteError) +
+                '<div class="form-group" style="margin-top:12px;">' +
+                  '<label style="display:flex;align-items:center;gap:10px;font-size:14px;font-weight:500;cursor:pointer;padding:8px 0;">' +
+                    '<input type="checkbox" id="su-confirm-docs" style="width:18px;height:18px;" ' + (sv.confirmDocs ? 'checked' : '') + ' />' +
+                    '<span>I confirm this is correct document</span>' +
+                  '</label>' +
+                '</div>' +
+                '<button type="submit" class="btn btn-primary btn-block" style="min-height:46px;">Sign Up</button>' +
               '</form>' +
               '<p class="text-center text-sm muted" style="margin:18px 0 0;">Already have account? <a href="#/login" style="font-weight:600;">Login</a></p>' +
             '</div>' +
@@ -1785,8 +1971,25 @@
         // Sign up form
         var signupForm = document.getElementById('signup-form');
         if (signupForm) {
+          var syncSignupValues = function () {
+            uiState.signupValues.fullName = document.getElementById('su-name').value;
+            uiState.signupValues.email = document.getElementById('su-email').value;
+            uiState.signupValues.mobile = document.getElementById('su-mobile').value;
+            uiState.signupValues.dateOfBirth = document.getElementById('su-dob').value;
+            uiState.signupValues.password = document.getElementById('su-password').value;
+            uiState.signupValues.confirmPassword = document.getElementById('su-confirm').value;
+            uiState.signupValues.confirmDocs = document.getElementById('su-confirm-docs').checked;
+          };
+
+          ['su-name', 'su-email', 'su-mobile', 'su-dob', 'su-confirm', 'su-confirm-docs'].forEach(function (id) {
+            var el = document.getElementById(id);
+            if (el) el.addEventListener('input', syncSignupValues);
+            if (el && id === 'su-confirm-docs') el.addEventListener('change', syncSignupValues);
+          });
+
           var suPass = document.getElementById('su-password');
           suPass.addEventListener('input', function () {
+            syncSignupValues();
             var v = suPass.value;
             var map = {
               len: v.length >= 8,
@@ -1800,15 +2003,99 @@
             });
           });
 
+          // Separate handlers for aadhaarFile, incomeFile, casteFile
+          document.querySelectorAll('[data-signup-doc]').forEach(function (inp) {
+            inp.addEventListener('change', function () {
+              syncSignupValues();
+              var key = inp.getAttribute('data-signup-doc');
+              var file = inp.files && inp.files[0];
+              if (!file) return;
+
+              var errorKey = key === 'aadhaarFile' ? 'aadhaarError' : key === 'incomeFile' ? 'incomeError' : 'casteError';
+              uiState[errorKey] = '';
+
+              var isAllowed = ['image/jpeg', 'image/png', 'application/pdf'].indexOf(file.type) !== -1 || /\.(jpe?g|png|pdf)$/i.test(file.name);
+              if (!isAllowed) {
+                uiState[key] = null;
+                uiState[errorKey] = 'Only JPG, PNG, or PDF files are allowed';
+                render();
+                return;
+              }
+              if (file.size > 5 * 1024 * 1024) {
+                uiState[key] = null;
+                uiState[errorKey] = 'File too large, max 5MB';
+                render();
+                return;
+              }
+
+              var lowerName = file.name.toLowerCase();
+              var warning = '';
+              if (key === 'aadhaarFile' && lowerName.indexOf('aadhaar') === -1 && lowerName.indexOf('aadhar') === -1) {
+                warning = '⚠️ This does not look like Aadhaar Card. Please upload correct Aadhaar Card';
+              } else if (key === 'incomeFile' && lowerName.indexOf('income') === -1) {
+                warning = '⚠️ This does not look like Income Certificate';
+              } else if (key === 'casteFile' && lowerName.indexOf('caste') === -1) {
+                warning = '⚠️ This does not look like Caste Certificate';
+              }
+
+              var isImage = file.type === 'image/jpeg' || file.type === 'image/png' || /\.(jpe?g|png)$/i.test(file.name);
+              var sizeKB = Math.max(1, Math.round(file.size / 1024));
+
+              var reader = new FileReader();
+              reader.onload = function () {
+                var dataUrl = typeof reader.result === 'string' ? reader.result : '';
+                uiState[key] = {
+                  file: file,
+                  name: file.name,
+                  size: file.size,
+                  sizeKB: sizeKB,
+                  mimeType: file.type || (isImage ? 'image/jpeg' : 'application/pdf'),
+                  isImage: isImage,
+                  previewUrl: isImage ? dataUrl : '',
+                  storedDataUrl: dataUrl.length <= 400000 ? dataUrl : undefined,
+                  warning: warning
+                };
+                render();
+              };
+              reader.onerror = function () {
+                uiState[key] = {
+                  file: file,
+                  name: file.name,
+                  size: file.size,
+                  sizeKB: sizeKB,
+                  mimeType: file.type || 'application/octet-stream',
+                  isImage: isImage,
+                  previewUrl: '',
+                  warning: warning
+                };
+                render();
+              };
+              reader.readAsDataURL(file);
+            });
+          });
+
+          // Remove buttons (only clears that single document state)
+          document.querySelectorAll('[data-remove-signup-doc]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+              syncSignupValues();
+              var key = btn.getAttribute('data-remove-signup-doc');
+              var errorKey = key === 'aadhaarFile' ? 'aadhaarError' : key === 'incomeFile' ? 'incomeError' : 'casteError';
+              uiState[key] = null;
+              uiState[errorKey] = '';
+              render();
+            });
+          });
+
           signupForm.addEventListener('submit', function (e) {
             e.preventDefault();
+            syncSignupValues();
             uiState.signupNotice = '';
-            var fullName = document.getElementById('su-name').value.trim();
-            var email = document.getElementById('su-email').value.trim();
-            var mobile = document.getElementById('su-mobile').value.replace(/\D/g, '');
-            var dob = document.getElementById('su-dob').value;
-            var pass = document.getElementById('su-password').value;
-            var confirm = document.getElementById('su-confirm').value;
+            var fullName = uiState.signupValues.fullName.trim();
+            var email = uiState.signupValues.email.trim();
+            var mobile = uiState.signupValues.mobile.replace(/\D/g, '');
+            var dob = uiState.signupValues.dateOfBirth;
+            var pass = uiState.signupValues.password;
+            var confirm = uiState.signupValues.confirmPassword;
 
             if (!/^[0-9]{10}$/.test(mobile)) {
               uiState.signupNotice = 'Mobile number must be exactly 10 digits.';
@@ -1822,7 +2109,48 @@
               uiState.signupNotice = 'Password and Confirm Password do not match.';
               render(); return;
             }
-            signupStudent({ fullName: fullName, email: email, mobile: mobile, dateOfBirth: dob, password: pass });
+            if (allThreeSameSignupDocs()) {
+              render();
+              var dupEl = document.querySelector('#app .alert-error');
+              if (dupEl) dupEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              return;
+            }
+            if ((uiState.aadhaarFile || uiState.incomeFile || uiState.casteFile) && !uiState.signupValues.confirmDocs) {
+              uiState.signupNotice = 'Please tick "I confirm this is correct document" to continue.';
+              render(); return;
+            }
+
+            var toStored = function (entry) {
+              if (!entry) return null;
+              return {
+                originalName: entry.name,
+                mimeType: entry.mimeType,
+                size: entry.size,
+                dataUrl: entry.storedDataUrl
+              };
+            };
+
+            signupStudent({
+              fullName: fullName,
+              email: email,
+              mobile: mobile,
+              dateOfBirth: dob,
+              password: pass,
+              aadhaarDoc: toStored(uiState.aadhaarFile),
+              incomeDoc: toStored(uiState.incomeFile),
+              casteDoc: toStored(uiState.casteFile)
+            });
+
+            // Clear temporary signup state after successful creation
+            uiState.signupValues = {
+              fullName: '', email: '', mobile: '', dateOfBirth: '', password: '', confirmPassword: '', confirmDocs: false
+            };
+            uiState.aadhaarFile = null;
+            uiState.incomeFile = null;
+            uiState.casteFile = null;
+            uiState.aadhaarError = '';
+            uiState.incomeError = '';
+            uiState.casteError = '';
             uiState.loginErrorMsg = '';
             uiState.loginSuccessMsg = 'Account created, please login';
             go('login');
