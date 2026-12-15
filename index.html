@@ -198,46 +198,41 @@
     .flex-between { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
     .flex-gap { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 
-    /* Large mobile-friendly file upload */
+    /* Large mobile-friendly custom file upload */
     .doc-upload-box {
       border: 1px solid var(--border);
       border-radius: var(--radius-sm);
-      padding: 14px;
+      padding: 16px;
       background: var(--bg);
       margin-bottom: 12px;
     }
-    .file-picker-zone {
-      display: block;
-      width: 100%;
-      padding: 12px;
-      border: 2px dashed var(--border-strong);
-      border-radius: var(--radius-sm);
-      background: var(--surface);
-      cursor: pointer;
-      touch-action: manipulation;
-    }
-    .file-picker-zone:hover { border-color: var(--primary); background: var(--primary-soft); }
-    .file-input-big {
-      display: block;
+    .custom-file-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
       width: 100%;
       min-height: 48px;
-      font-size: 14px;
-      color: var(--ink-muted);
-      cursor: pointer;
-    }
-    .file-input-big::file-selector-button {
-      min-height: 44px;
-      padding: 10px 18px;
-      margin-right: 12px;
+      padding: 12px 18px;
       border-radius: var(--radius-sm);
       border: 1px solid var(--primary);
       background: var(--primary);
       color: #ffffff;
+      font-family: inherit;
       font-size: 14px;
       font-weight: 600;
       cursor: pointer;
+      touch-action: manipulation;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
     }
-    .file-input-big::file-selector-button:hover { background: var(--primary-hover); }
+    .custom-file-btn:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+    .custom-file-btn:active { transform: translateY(1px); }
+    .custom-file-btn.has-file {
+      background: var(--surface);
+      color: var(--primary);
+      border-color: var(--primary);
+    }
+    .custom-file-btn.has-file:hover { background: var(--primary-soft); }
     .doc-success-box {
       margin-top: 10px;
       padding: 12px;
@@ -277,6 +272,67 @@
       font-size: 12px;
       font-weight: 600;
     }
+    .ai-verify-row {
+      margin-top: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .ai-verify-btn {
+      width: 100%;
+      min-height: 42px;
+      justify-content: center;
+    }
+    .ai-status-box {
+      margin-top: 8px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .ai-status-green {
+      background: var(--success-soft);
+      border: 1px solid var(--success-border);
+      color: var(--success);
+    }
+    .ai-status-red {
+      background: var(--danger-soft);
+      border: 1px solid var(--danger-border);
+      color: var(--danger);
+    }
+    .ai-status-yellow {
+      background: var(--warn-soft);
+      border: 1px solid var(--warn-border);
+      color: var(--warn);
+    }
+    .ai-read-box {
+      margin-top: 6px;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      background: #ffffff;
+      border: 1px solid var(--border);
+      color: var(--ink-muted);
+      font-size: 11.5px;
+      line-height: 1.45;
+      word-break: break-word;
+    }
+    .ai-gate-msg {
+      margin-bottom: 10px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--warn-soft);
+      border: 1px solid var(--warn-border);
+      color: var(--warn);
+      font-size: 13px;
+      font-weight: 600;
+      text-align: center;
+    }
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      pointer-events: none;
+    }
 
     @media (max-width: 900px) {
       .grid-3, .grid-4, .grid-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -286,7 +342,7 @@
       .navbar-inner { gap: 10px; }
       .nav-links { gap: 14px; }
       .auth-card { padding: 20px; }
-      .file-input-big::file-selector-button { width: 100%; display: block; margin: 0 0 8px 0; }
+      .doc-success-box { flex-direction: column; align-items: stretch; }
     }
   </style>
 </head>
@@ -295,15 +351,39 @@
   <main id="app"></main>
   <div id="modal-root"></div>
 
+  <script type="module">
+    import * as TesseractLib from 'tesseract.js';
+    import * as pdfjsLib from 'pdfjs-dist';
+    import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+    import {
+      ALL_INDIAN_STATES_AND_UTS,
+      REAL_SCHEMES,
+      filterByState,
+      filterEligibleSchemes
+    } from '/src/data/schemes.ts';
+    if (pdfjsLib && pdfjsLib.GlobalWorkerOptions) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+    }
+    window.__TesseractLib = TesseractLib.default || TesseractLib;
+    window.__pdfjsLib = pdfjsLib;
+    window.__REAL_SCHEMES = REAL_SCHEMES;
+    window.__ALL_STATES_AND_UTS = ALL_INDIAN_STATES_AND_UTS;
+    window.__filterByState = filterByState;
+    window.__filterEligibleSchemes = filterEligibleSchemes;
+    window.dispatchEvent(new Event('schemes-ready'));
+  </script>
+
   <script>
     (function () {
       'use strict';
 
       var DEMO_OTP = '123456';
       var KEYS = {
-        scholarships: 'ssc_scholarships_v1',
-        users: 'ssc_users_v1',
-        studentSession: 'ssc_student_session_v1',
+        scholarships: 'ssc_scholarships_india_states_v2',
+        users: 'allUsers',
+        currentUserEmail: 'currentUserEmail',
+        legacyUsers: 'ssc_users_v1',
+        legacyStudentSession: 'ssc_student_session_v1',
         adminSession: 'ssc_admin_session_v1',
         otps: 'ssc_otps_v1',
         submissions: 'ssc_submissions_v1',
@@ -316,12 +396,20 @@
       var CATEGORIES = ['General', 'OBC', 'SC', 'ST', 'EWS', 'Minority'];
       var INDIAN_STATES = [
         'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh',
-        'Delhi', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jharkhand',
+        'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jharkhand',
         'Karnataka', 'Kerala', 'Madhya Pradesh', 'Maharashtra', 'Manipur',
         'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Punjab', 'Rajasthan',
         'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh',
-        'Uttarakhand', 'West Bengal'
+        'Uttarakhand', 'West Bengal',
+        'Andaman and Nicobar Islands', 'Chandigarh',
+        'Dadra and Nagar Haveli and Daman and Diu', 'Delhi',
+        'Jammu and Kashmir', 'Ladakh', 'Lakshadweep', 'Puducherry'
       ];
+      function getIndianStates() {
+        return Array.isArray(window.__ALL_STATES_AND_UTS) && window.__ALL_STATES_AND_UTS.length
+          ? window.__ALL_STATES_AND_UTS
+          : INDIAN_STATES;
+      }
       var COURSES = [
         'High School (10th)', 'Higher Secondary (12th)', 'Diploma',
         'Undergraduate (UG)', 'Postgraduate (PG)', 'Engineering / B.Tech',
@@ -495,45 +583,88 @@
       var DEFAULT_DEMO_USER = {
         id: 'usr_demo_aarav',
         fullName: 'Aarav Sharma',
+        age: 21,
+        gender: 'Male',
         email: 'aarav.sharma@student.edu',
         mobile: '9876543210',
         dateOfBirth: '2004-06-15',
+        state: 'Maharashtra',
+        district: 'Pune',
+        permanentAddress: '42 Shivajinagar, Pune, Maharashtra 411005',
+        currentAddress: '42 Shivajinagar, Pune, Maharashtra 411005',
+        pincode: '411005',
+        sameAsPermanent: true,
+        caste: 'EWS',
+        income: 240000,
+        course: 'Engineering / B.Tech',
+        college: 'College of Engineering Pune (COEP)',
+        marks: 86.4,
+        documents: {
+          marksCard: { originalName: 'Semester_4_Marks_Card.pdf', mimeType: 'application/pdf', size: 428140 },
+          incomeCertificate: { originalName: 'Annual_Family_Income_Certificate.pdf', mimeType: 'application/pdf', size: 312900 },
+          casteCertificate: null
+        },
         password: 'Student@123',
         isVerified: true,
         createdAt: '2026-10-01T09:00:00.000Z'
       };
+
+      function createDefaultSignupValues() {
+        return {
+          fullName: '',
+          email: '',
+          mobile: '',
+          password: ''
+        };
+      }
 
       // In-memory UI state (non-persisted screen messages & filters)
       var uiState = {
         loginSuccessMsg: '',
         loginErrorMsg: '',
         signupNotice: '',
-        signupValues: {
-          fullName: '',
-          email: '',
-          mobile: '',
-          dateOfBirth: '',
-          password: '',
-          confirmPassword: '',
-          confirmDocs: false
-        },
-        aadhaarFile: null,
+        signupValues: createDefaultSignupValues(),
+        signupOtpStep: false,
+        signupOtpInput: '',
+        signupOtpError: '',
+        signupOtpSuccess: '',
+        pendingSignup: null,
+        studentName: '',
+        marksFile: null,
         incomeFile: null,
         casteFile: null,
-        aadhaarError: '',
-        incomeError: '',
-        casteError: '',
+        marksAi: null,
+        incomeAi: null,
+        casteAi: null,
+        dashMarksFile: null,
+        dashIncomeFile: null,
+        dashEligState: 'Karnataka',
+        dashEligLoading: false,
+        dashEligStatus: null,
         forgotInfo: '',
         forgotNotice: '',
         dashboardBanner: '',
+        profileNotice: '',
+        profileError: '',
         searchQuery: '',
         categoryFilter: 'All',
         checkerResult: null,
         checkerError: '',
-        checkerFiles: { marksCard: null, incomeCertificate: null, aadharCard: null },
+        checkerInputs: {
+          gender: 'Female',
+          category: 'OBC',
+          state: 'Karnataka',
+          course: 'Engineering / B.Tech',
+          year: '3rd Year',
+          percentage: '78',
+          familyIncome: '180000',
+          disability: false,
+          girlStudent: false
+        },
+        checkerFiles: { marksCard: null, incomeCertificate: null },
         vaultMessage: '',
         vaultError: '',
-        vaultFiles: { marksCard: null, incomeCertificate: null, aadharCard: null },
+        vaultFiles: { marksCard: null, incomeCertificate: null },
         adminTab: 'applications',
         adminBanner: '',
         adminError: '',
@@ -576,6 +707,7 @@
       }
 
       function formatINR(n) {
+        if (typeof n === 'string' && !/^\d+(\.\d+)?$/.test(n.trim())) return n;
         return '₹' + Number(n || 0).toLocaleString('en-IN');
       }
 
@@ -587,17 +719,10 @@
       }
 
       function formatDate(iso) {
-        try {
-          return new Date(iso).toLocaleDateString('en-IN');
-        } catch (e) {
-          return iso;
-        }
-      }
-
-      function maskAadhar(input) {
-        var digits = String(input || '').replace(/\D/g, '');
-        if (digits.length < 4) return 'XXXX-XXXX-0000';
-        return 'XXXX-XXXX-' + digits.slice(-4);
+        if (!iso) return 'Check official portal';
+        var d = new Date(iso);
+        if (isNaN(d.getTime())) return String(iso);
+        return d.toLocaleDateString('en-IN');
       }
 
       function validateFile(file, label) {
@@ -635,33 +760,150 @@
         });
       }
 
+      function adaptRealScheme(s) {
+        if (!s) return null;
+        if (s._id && !s.eligibility) return s;
+        var el = s.eligibility || {};
+        var schemeStates = (Array.isArray(s.states) && s.states.length)
+          ? s.states.slice()
+          : [el.domicile || 'All India'];
+        return Object.assign({}, s, {
+          _id: s.id,
+          title: s.name,
+          amountLabel: s.amount,
+          amount: s.numericAmount || s.amount,
+          categories: el.castes || ['All'],
+          maxIncome: el.maxIncome || 0,
+          minPercentage: el.minMarks || 0,
+          courses: el.courses || ['All'],
+          gender: (el.genders && el.genders.length === 1) ? el.genders[0] : 'All',
+          states: schemeStates,
+          disabilityRequired: Boolean(s.disabilityRequired),
+          isActive: true
+        });
+      }
+
       function getScholarships() {
+        var realRaw = Array.isArray(window.__REAL_SCHEMES) && window.__REAL_SCHEMES.length
+          ? window.__REAL_SCHEMES
+          : null;
+        if (realRaw) {
+          var adapted = realRaw.map(adaptRealScheme);
+          var savedCustom = readJson(KEYS.scholarships, []);
+          if (Array.isArray(savedCustom) && savedCustom.length) {
+            var realIds = {};
+            adapted.forEach(function (a) { realIds[a._id] = true; });
+            var customOnly = savedCustom.filter(function (c) { return c && c._id && !realIds[c._id] && c.isCustom; });
+            return customOnly.concat(adapted);
+          }
+          return adapted;
+        }
         var list = readJson(KEYS.scholarships, null);
         if (!list || !list.length) {
-          writeJson(KEYS.scholarships, SEED_SCHOLARSHIPS);
           return SEED_SCHOLARSHIPS.slice();
         }
-        return list;
+        return list.map(adaptRealScheme);
+      }
+
+      function getAllUsers() {
+        var list = readJson(KEYS.users, null);
+        return Array.isArray(list) ? list : [];
+      }
+
+      function saveAllUsers(users) {
+        return writeJson(KEYS.users, Array.isArray(users) ? users : []);
+      }
+
+      function getCurrentUserEmail() {
+        try {
+          var raw = localStorage.getItem(KEYS.currentUserEmail);
+          if (!raw) return null;
+          var clean = String(raw).trim().toLowerCase();
+          return clean || null;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function setCurrentUserEmail(email) {
+        var clean = String(email || '').trim().toLowerCase();
+        if (clean) localStorage.setItem(KEYS.currentUserEmail, clean);
+        else localStorage.removeItem(KEYS.currentUserEmail);
+      }
+
+      function normalizeUserRecord(u) {
+        if (!u) return u;
+        var cleanEmail = String(u.email || '').trim().toLowerCase();
+        var dobAge = u.age;
+        if (!dobAge && u.dateOfBirth) {
+          var yr = new Date(u.dateOfBirth).getFullYear();
+          if (!isNaN(yr)) dobAge = Math.max(10, new Date().getFullYear() - yr);
+        }
+        var rawDocs = u.documents || {};
+        var safeDocs = {
+          marksCard: rawDocs.marksCard || null,
+          incomeCertificate: rawDocs.incomeCertificate || null,
+          casteCertificate: rawDocs.casteCertificate || null
+        };
+        var out = Object.assign({
+          id: u.id || ('usr_' + cleanEmail.replace(/[^a-z0-9]/g, '_')),
+          fullName: u.fullName || 'Student',
+          age: dobAge || '',
+          gender: u.gender || 'Female',
+          email: cleanEmail,
+          mobile: u.mobile || '',
+          dateOfBirth: u.dateOfBirth || '',
+          state: u.state || 'Karnataka',
+          district: u.district || '',
+          permanentAddress: u.permanentAddress || '',
+          currentAddress: u.currentAddress || '',
+          pincode: u.pincode || '',
+          sameAsPermanent: Boolean(u.sameAsPermanent),
+          caste: u.caste || 'General',
+          income: u.income !== undefined && u.income !== '' ? Number(u.income) : '',
+          course: u.course || 'Undergraduate (UG)',
+          college: u.college || '',
+          marks: u.marks !== undefined && u.marks !== '' ? Number(u.marks) : ''
+        }, u, { email: cleanEmail, documents: safeDocs });
+        delete out.aadhaar;
+        delete out.aadhar;
+        delete out.bankAccount;
+        delete out.ifsc;
+        return out;
       }
 
       function ensureSeeded() {
         var schemes = getScholarships();
 
         if (!localStorage.getItem(KEYS.singleHtmlInit)) {
-          localStorage.removeItem(KEYS.studentSession);
+          localStorage.removeItem(KEYS.legacyStudentSession);
+          localStorage.removeItem(KEYS.currentUserEmail);
           localStorage.setItem(KEYS.singleHtmlInit, 'true');
         }
 
-        var users = readJson(KEYS.users, []);
+        // Migrate any legacy users array into allUsers without storing sensitive Aadhaar/Bank fields
+        var users = getAllUsers();
+        var legacyUsers = readJson(KEYS.legacyUsers, []);
         if (!users.length) {
-          writeJson(KEYS.users, [DEFAULT_DEMO_USER]);
+          users = Array.isArray(legacyUsers) && legacyUsers.length ? legacyUsers.slice() : [DEFAULT_DEMO_USER];
+          saveAllUsers(users.map(normalizeUserRecord));
         } else {
-          var needsPass = users.some(function (u) { return u.id === DEFAULT_DEMO_USER.id && !u.password; });
-          if (needsPass) {
-            writeJson(KEYS.users, users.map(function (u) {
-              return u.id === DEFAULT_DEMO_USER.id && !u.password ? Object.assign({}, u, { password: DEFAULT_DEMO_USER.password }) : u;
-            }));
-          }
+          var changed = false;
+          var updated = users.map(function (u) {
+            if (u.aadhaar || u.bankAccount || u.ifsc || (u.documents && u.documents.aadhaarCard)) {
+              changed = true;
+            }
+            if (u.id === DEFAULT_DEMO_USER.id && (!u.password || !u.college || !u.pincode)) {
+              changed = true;
+              return normalizeUserRecord(Object.assign({}, DEFAULT_DEMO_USER, u, {
+                password: u.password || DEFAULT_DEMO_USER.password,
+                college: u.college || DEFAULT_DEMO_USER.college,
+                pincode: u.pincode || DEFAULT_DEMO_USER.pincode
+              }));
+            }
+            return normalizeUserRecord(u);
+          });
+          if (changed) saveAllUsers(updated);
         }
 
         if (localStorage.getItem(KEYS.demoSeeded)) return;
@@ -670,23 +912,22 @@
         if (!vaults.length) {
           writeJson(KEYS.docVault, [{
             userId: DEFAULT_DEMO_USER.id,
-            aadharMasked: 'XXXX-XXXX-4829',
+            userEmail: DEFAULT_DEMO_USER.email,
             confirmedGenuine: true,
             marksCard: { originalName: 'Semester_4_Marks_Card.pdf', mimeType: 'application/pdf', size: 428140 },
             incomeCertificate: { originalName: 'Annual_Family_Income_Certificate.pdf', mimeType: 'application/pdf', size: 312900 },
-            aadharCard: { originalName: 'Aadhar_Verification_Scan.jpg', mimeType: 'image/jpeg', size: 284500 },
             updatedAt: '2026-11-18T11:30:00.000Z'
           }]);
         }
 
         var apps = readJson(KEYS.applications, []);
-        if (!apps.length) {
+        if (!apps.length && schemes.length) {
           var sch1 = schemes[0];
-          var sch2 = schemes[4] || schemes[1];
-          var sch3 = schemes[6] || schemes[2];
+          var sch2 = schemes[4] || schemes[1] || schemes[0];
+          var sch3 = schemes[6] || schemes[2] || schemes[0];
           var snap = {
             fullName: 'Aarav Sharma',
-            age: 22,
+            age: 21,
             gender: 'Male',
             category: 'EWS',
             state: 'Maharashtra',
@@ -695,13 +936,11 @@
             percentage: 86.4,
             familyIncome: 240000,
             disability: false,
-            girlStudent: false,
-            maskedAadhar: 'XXXX-XXXX-4829'
+            girlStudent: false
           };
           var docs = {
             marksCard: { originalName: 'Semester_4_Marks_Card.pdf', mimeType: 'application/pdf', size: 428140 },
-            incomeCertificate: { originalName: 'Annual_Family_Income_Certificate.pdf', mimeType: 'application/pdf', size: 312900 },
-            aadharCard: { originalName: 'Aadhar_Verification_Scan.jpg', mimeType: 'image/jpeg', size: 284500 }
+            incomeCertificate: { originalName: 'Annual_Family_Income_Certificate.pdf', mimeType: 'application/pdf', size: 312900 }
           };
           writeJson(KEYS.applications, [
             {
@@ -769,78 +1008,177 @@
         localStorage.setItem(KEYS.demoSeeded, 'true');
       }
 
-      // Auth helpers
+      function syncCheckerInputsFromUser(user) {
+        if (!user) return;
+        uiState.dashEligState = user.state || 'Karnataka';
+        uiState.checkerInputs = {
+          gender: user.gender || 'Female',
+          category: user.caste || 'General',
+          state: user.state || 'Karnataka',
+          course: user.course || 'Undergraduate (UG)',
+          year: uiState.checkerInputs.year || '1st Year',
+          percentage: user.marks !== undefined && user.marks !== '' ? String(user.marks) : '75',
+          familyIncome: user.income !== undefined && user.income !== '' ? String(user.income) : '150000',
+          disability: false,
+          girlStudent: user.gender === 'Female'
+        };
+      }
+
+      // Auth helpers (Multi-user: allUsers array + currentUserEmail pointer)
       function getStudentSession() {
         ensureSeeded();
-        return readJson(KEYS.studentSession, null);
+        var currentEmail = getCurrentUserEmail();
+        if (!currentEmail) return null;
+        var users = getAllUsers();
+        for (var i = 0; i < users.length; i++) {
+          if (String(users[i].email || '').trim().toLowerCase() === currentEmail) {
+            return normalizeUserRecord(users[i]);
+          }
+        }
+        return null;
       }
 
       function getAdminSession() {
         return readJson(KEYS.adminSession, null);
       }
 
-      function loginStudent(email, password) {
+      function loginStudent(identifier, password) {
         ensureSeeded();
-        var clean = String(email || '').trim().toLowerCase();
-        var users = readJson(KEYS.users, []);
+        var raw = String(identifier || '').trim();
+        var cleanEmail = raw.toLowerCase();
+        var cleanMobile = raw.replace(/\D/g, '');
+        var users = getAllUsers();
         var user = null;
         for (var i = 0; i < users.length; i++) {
-          if (users[i].email === clean) { user = users[i]; break; }
+          var uEmail = String(users[i].email || '').trim().toLowerCase();
+          var uMobile = String(users[i].mobile || '').replace(/\D/g, '');
+          var emailHit = Boolean(cleanEmail && uEmail === cleanEmail);
+          var mobileHit = Boolean(cleanMobile.length >= 10 && uMobile && uMobile.slice(-10) === cleanMobile.slice(-10));
+          if (emailHit || mobileHit) {
+            user = normalizeUserRecord(users[i]);
+            break;
+          }
         }
         if (!user || !user.password || user.password !== password) {
-          throw new Error('Invalid email or password');
+          throw new Error('Invalid email/mobile or password');
         }
-        var session = {
-          id: user.id,
-          fullName: user.fullName,
-          email: user.email,
-          mobile: user.mobile,
-          dateOfBirth: user.dateOfBirth,
-          isVerified: true
-        };
-        writeJson(KEYS.studentSession, session);
-        return session;
+        setCurrentUserEmail(user.email);
+        uiState.checkerResult = null;
+        uiState.dashEligStatus = null;
+        uiState.dashMarksFile = null;
+        uiState.dashIncomeFile = null;
+        uiState.editingProfile = false;
+        uiState.profileNotice = '';
+        uiState.profileError = '';
+        syncCheckerInputsFromUser(user);
+        return user;
       }
 
       function signupStudent(data) {
         ensureSeeded();
-        var clean = data.email.trim().toLowerCase();
-        var users = readJson(KEYS.users, []);
-        var idx = -1;
+        var clean = String(data.email || '').trim().toLowerCase();
+        var users = getAllUsers();
         for (var i = 0; i < users.length; i++) {
-          if (users[i].email === clean) { idx = i; break; }
+          if (String(users[i].email || '').trim().toLowerCase() === clean) {
+            throw new Error('An account with email "' + clean + '" already exists. Please Login or use a different email.');
+          }
         }
-        var user = {
-          id: idx >= 0 ? users[idx].id : genId('usr'),
-          fullName: data.fullName.trim(),
+
+        var userId = genId('usr');
+        var docsObj = {
+          marksCard: data.marksDoc || null,
+          incomeCertificate: data.incomeDoc || null,
+          casteCertificate: data.casteDoc || null
+        };
+
+        var newUser = normalizeUserRecord({
+          id: userId,
+          fullName: String(data.fullName || '').trim(),
+          age: data.age ? Number(data.age) : '',
+          gender: data.gender || 'Female',
           email: clean,
-          mobile: data.mobile.trim(),
-          dateOfBirth: data.dateOfBirth,
+          mobile: String(data.mobile || '').trim(),
+          dateOfBirth: data.dateOfBirth || '',
+          state: data.state || 'Karnataka',
+          district: String(data.district || '').trim(),
+          permanentAddress: String(data.permanentAddress || '').trim(),
+          currentAddress: String(data.currentAddress || '').trim(),
+          pincode: String(data.pincode || '').replace(/\D/g, '').slice(0, 6),
+          sameAsPermanent: Boolean(data.sameAsPermanent),
+          caste: data.caste || 'General',
+          income: data.income !== undefined && data.income !== '' ? Number(data.income) : '',
+          course: data.course || 'Undergraduate (UG)',
+          college: String(data.college || '').trim(),
+          marks: data.marks !== undefined && data.marks !== '' ? Number(data.marks) : '',
+          documents: docsObj,
           password: data.password,
           isVerified: true,
-          createdAt: idx >= 0 ? users[idx].createdAt : new Date().toISOString()
-        };
-        if (idx >= 0) users[idx] = user;
-        else users.unshift(user);
-        writeJson(KEYS.users, users);
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString()
+        });
 
-        if (data.aadhaarDoc || data.incomeDoc || data.casteDoc) {
+        users.unshift(newUser);
+        saveAllUsers(users);
+
+        if (data.marksDoc || data.incomeDoc || data.casteDoc) {
           saveVault({
-            userId: user.id,
-            aadharMasked: 'XXXX-XXXX-0000',
+            userId: newUser.id,
+            userEmail: newUser.email,
             confirmedGenuine: true,
-            marksCard: null,
+            marksCard: data.marksDoc || null,
             incomeCertificate: data.incomeDoc || null,
-            aadharCard: data.aadhaarDoc || null,
             casteCertificate: data.casteDoc || null,
             updatedAt: new Date().toISOString()
           });
         }
-        return user;
+
+        // Do NOT log in automatically after signup — user must log in on the Login page
+        localStorage.removeItem(KEYS.currentUserEmail);
+        localStorage.removeItem(KEYS.legacyStudentSession);
+        uiState.checkerResult = null;
+        return newUser;
+      }
+
+      function updateCurrentUserProfile(updates) {
+        ensureSeeded();
+        var currentEmail = getCurrentUserEmail();
+        if (!currentEmail) throw new Error('No active user session.');
+        var users = getAllUsers();
+        var idx = -1;
+        for (var i = 0; i < users.length; i++) {
+          if (String(users[i].email || '').trim().toLowerCase() === currentEmail) {
+            idx = i;
+            break;
+          }
+        }
+        if (idx === -1) throw new Error('Logged-in user record not found.');
+        var updatedUser = normalizeUserRecord(Object.assign({}, users[idx], updates, {
+          id: users[idx].id,
+          email: users[idx].email,
+          password: users[idx].password,
+          createdAt: users[idx].createdAt,
+          updatedAt: new Date().toISOString()
+        }));
+        users[idx] = updatedUser;
+        saveAllUsers(users);
+        syncCheckerInputsFromUser(updatedUser);
+        return updatedUser;
       }
 
       function logoutStudent() {
-        localStorage.removeItem(KEYS.studentSession);
+        // Clear ONLY currentUserEmail — never delete allUsers
+        localStorage.removeItem(KEYS.currentUserEmail);
+        localStorage.removeItem(KEYS.legacyStudentSession);
+        uiState.checkerResult = null;
+        uiState.dashEligStatus = null;
+        uiState.dashMarksFile = null;
+        uiState.dashIncomeFile = null;
+        uiState.dashboardBanner = '';
+        uiState.editingProfile = false;
+        uiState.profileNotice = '';
+        uiState.profileError = '';
+        uiState.vaultMessage = '';
+        uiState.vaultError = '';
       }
 
       function sendOtp(email, purpose) {
@@ -859,16 +1197,16 @@
           throw new Error('Invalid OTP. Please enter demo OTP ' + DEMO_OTP + '.');
         }
         if (purpose === 'reset_password') {
-          var users = readJson(KEYS.users, []);
+          var users = getAllUsers();
           var found = false;
           for (var i = 0; i < users.length; i++) {
-            if (users[i].email === clean) {
+            if (String(users[i].email || '').trim().toLowerCase() === clean) {
               users[i].password = newPassword;
               found = true;
             }
           }
           if (!found) {
-            users.unshift({
+            users.unshift(normalizeUserRecord({
               id: genId('usr'),
               fullName: clean.split('@')[0] || 'Student',
               email: clean,
@@ -877,25 +1215,29 @@
               password: newPassword,
               isVerified: true,
               createdAt: new Date().toISOString()
-            });
+            }));
           }
-          writeJson(KEYS.users, users);
+          saveAllUsers(users);
         }
       }
 
-      function getVault(userId) {
+      function getVault(userId, userEmail) {
         var list = readJson(KEYS.docVault, []);
+        var cleanEmail = userEmail ? String(userEmail).trim().toLowerCase() : '';
         for (var i = 0; i < list.length; i++) {
-          if (list[i].userId === userId) return list[i];
+          if ((cleanEmail && list[i].userEmail === cleanEmail) || list[i].userId === userId) {
+            return list[i];
+          }
         }
         return null;
       }
 
       function saveVault(record) {
         var list = readJson(KEYS.docVault, []);
+        var cleanEmail = record.userEmail ? String(record.userEmail).trim().toLowerCase() : '';
         var idx = -1;
         for (var i = 0; i < list.length; i++) {
-          if (list[i].userId === record.userId) { idx = i; break; }
+          if ((cleanEmail && list[i].userEmail === cleanEmail) || list[i].userId === record.userId) { idx = i; break; }
         }
         if (idx >= 0) list[idx] = record;
         else list.unshift(record);
@@ -903,7 +1245,6 @@
           var compact = Object.assign({}, record, {
             marksCard: record.marksCard ? Object.assign({}, record.marksCard, { dataUrl: undefined }) : null,
             incomeCertificate: record.incomeCertificate ? Object.assign({}, record.incomeCertificate, { dataUrl: undefined }) : null,
-            aadharCard: record.aadharCard ? Object.assign({}, record.aadharCard, { dataUrl: undefined }) : null,
             casteCertificate: record.casteCertificate ? Object.assign({}, record.casteCertificate, { dataUrl: undefined }) : null
           });
           if (idx >= 0) list[idx] = compact;
@@ -912,71 +1253,110 @@
         }
       }
 
-      // 7-point eligibility evaluation
+      // Eligibility evaluation synced with src/data/schemes.ts
+      function getStateFilteredSchemes(schemes, selectedState) {
+        var normState = String(selectedState || '').trim().toLowerCase();
+        var matching = [];
+        var stateSpecificCount = 0;
+
+        schemes.forEach(function (rawScheme) {
+          var scheme = adaptRealScheme(rawScheme);
+          if (!scheme || scheme.isActive === false) return;
+          var el = scheme.eligibility || {};
+          var rawStates = (Array.isArray(scheme.states) && scheme.states.length)
+            ? scheme.states
+            : [el.domicile || 'All India'];
+          var lowerStates = rawStates.map(function (st) { return String(st || '').trim().toLowerCase(); });
+          var isAllIndia = lowerStates.indexOf('all india') !== -1 || lowerStates.indexOf('all') !== -1;
+          var isStateMatch = Boolean(normState && lowerStates.indexOf(normState) !== -1);
+          if (isAllIndia || isStateMatch) {
+            matching.push(scheme);
+            if (isStateMatch && !isAllIndia) {
+              stateSpecificCount++;
+            }
+          }
+        });
+
+        return { matching: matching, stateSpecificCount: stateSpecificCount };
+      }
+
       function evaluateEligibility(profile, schemes) {
         var eligible = [];
         var notEligible = [];
-        var isFemale = profile.gender === 'Female' || Boolean(profile.girlStudent);
+        var effectiveGender = profile.girlStudent ? 'Female' : (profile.gender || 'Male');
+        var stateData = getStateFilteredSchemes(schemes, profile.state);
+        var stateSchemes = stateData.matching;
 
-        schemes.forEach(function (scheme) {
-          if (!scheme.isActive) return;
+        stateSchemes.forEach(function (scheme) {
+          var el = scheme.eligibility || {
+            minMarks: scheme.minPercentage || 0,
+            maxIncome: scheme.maxIncome || 0,
+            castes: scheme.categories || ['All'],
+            genders: scheme.gender === 'All' ? ['Male', 'Female', 'Other'] : [scheme.gender],
+            courses: scheme.courses || ['All'],
+            domicile: (scheme.states && scheme.states[0]) || 'All India'
+          };
+
           var reasons = [];
           var why = [];
 
-          var cats = (scheme.categories || []).map(function (c) { return c.toLowerCase(); });
+          var cats = (el.castes || ['All']).map(function (c) { return c.toLowerCase(); });
           if (cats.indexOf('all') !== -1 || cats.indexOf(profile.category.toLowerCase()) !== -1) {
-            why.push('Category "' + profile.category + '" meets scheme criteria');
+            why.push('Caste "' + profile.category + '" meets scheme criteria');
           } else {
-            reasons.push('Requires category ' + scheme.categories.join(' / '));
+            reasons.push('Restricted to ' + el.castes.join(' / '));
           }
 
-          if (profile.familyIncome <= scheme.maxIncome) {
-            why.push('Family income ' + formatINR(profile.familyIncome) + ' is within ' + formatINR(scheme.maxIncome) + ' limit');
+          if (profile.familyIncome <= el.maxIncome) {
+            why.push('Family income ' + formatINR(profile.familyIncome) + ' is within ' + formatINR(el.maxIncome) + ' limit');
           } else {
-            reasons.push('Family income exceeds maximum limit of ' + formatINR(scheme.maxIncome));
+            reasons.push('Income exceeds max limit of ' + formatINR(el.maxIncome));
           }
 
-          if (profile.percentage >= scheme.minPercentage) {
-            why.push('Academic score ' + profile.percentage + '% meets minimum ' + scheme.minPercentage + '%');
+          if (profile.percentage >= el.minMarks) {
+            why.push('Marks ' + profile.percentage + '% meets minimum ' + el.minMarks + '%');
           } else {
-            reasons.push('Minimum ' + scheme.minPercentage + '% marks required (yours: ' + profile.percentage + '%)');
+            reasons.push('Minimum ' + el.minMarks + '% marks required (yours: ' + profile.percentage + '%)');
           }
 
-          var crs = (scheme.courses || []).map(function (c) { return c.toLowerCase(); });
-          if (crs.indexOf('all') !== -1 || crs.indexOf(profile.course.toLowerCase()) !== -1) {
-            why.push('Course "' + profile.course + '" is covered');
+          var crs = (el.courses || ['All']).map(function (c) { return c.toLowerCase(); });
+          if (!profile.course || crs.indexOf('all') !== -1 || crs.indexOf(profile.course.toLowerCase()) !== -1) {
+            why.push('Course "' + profile.course + '" is eligible');
           } else {
-            reasons.push('Eligible courses: ' + scheme.courses.join(', '));
+            reasons.push('Eligible courses: ' + el.courses.join(', '));
           }
 
-          if (scheme.gender === 'All' || (scheme.gender === 'Female' && isFemale) || (scheme.gender === 'Male' && profile.gender === 'Male')) {
-            why.push(scheme.gender === 'Female' ? 'Female / Girl student criterion matched' : 'Gender requirement satisfied');
+          var genders = (el.genders || ['Male', 'Female', 'Other']).map(function (g) { return g.toLowerCase(); });
+          if (genders.indexOf('all') !== -1 || genders.indexOf(effectiveGender.toLowerCase()) !== -1) {
+            why.push(el.genders && el.genders.length === 1 ? el.genders[0] + ' student criterion matched' : 'Gender requirement satisfied');
           } else {
-            reasons.push('Restricted to ' + scheme.gender + ' applicants');
+            reasons.push('Restricted to ' + el.genders.join(' / ') + ' students');
           }
 
-          var sts = (scheme.states || []).map(function (s) { return s.toLowerCase(); });
-          if (sts.indexOf('all india') !== -1 || sts.indexOf('all') !== -1 || sts.indexOf(profile.state.toLowerCase()) !== -1) {
-            why.push('State "' + profile.state + '" is eligible');
-          } else {
-            reasons.push('Domicile restricted to ' + scheme.states.join(', '));
-          }
+          var schemeStates = (Array.isArray(scheme.states) && scheme.states.length) ? scheme.states : [el.domicile || 'All India'];
+          why.push('Available in ' + profile.state + ' (' + schemeStates.join(', ') + ')');
 
           if (!scheme.disabilityRequired || profile.disability) {
-            why.push(scheme.disabilityRequired ? 'Certified disability criterion matched' : 'Open to all disability statuses');
+            if (scheme.disabilityRequired) why.push('Certified disability criterion matched');
           } else {
             reasons.push('Reserved for students with certified disability');
           }
 
           if (reasons.length === 0) {
-            var bonus = Math.min(8, Math.floor((profile.percentage - scheme.minPercentage) / 3));
-            var incomeBonus = scheme.maxIncome > 0 ? Math.min(7, Math.floor(((scheme.maxIncome - profile.familyIncome) / scheme.maxIncome) * 10)) : 0;
+            var bonus = Math.min(8, Math.floor((profile.percentage - el.minMarks) / 3));
+            var incomeBonus = el.maxIncome > 0 ? Math.min(7, Math.floor(((el.maxIncome - profile.familyIncome) / el.maxIncome) * 10)) : 0;
             eligible.push({
               scholarshipId: scheme._id,
               title: scheme.title,
               provider: scheme.provider,
+              categoryGroup: scheme.categoryGroup || '',
+              states: schemeStates,
+              officialWebsite: scheme.officialWebsite || 'https://scholarships.gov.in/',
+              amountLabel: scheme.amountLabel || formatINR(scheme.amount),
               amount: scheme.amount,
               lastDate: scheme.lastDate,
+              documentsRequired: scheme.documentsRequired || [],
+              domicile: schemeStates.join(', '),
               matchPercentage: Math.min(100, 85 + bonus + incomeBonus),
               whyEligible: why,
               scheme: scheme
@@ -995,7 +1375,14 @@
         });
 
         eligible.sort(function (a, b) { return b.matchPercentage - a.matchPercentage; });
-        return { eligible: eligible, notEligible: notEligible };
+        return {
+          totalFound: schemes.length,
+          stateCount: stateSchemes.length,
+          stateSpecificCount: stateData.stateSpecificCount,
+          stateSchemes: stateSchemes,
+          eligible: eligible,
+          notEligible: notEligible
+        };
       }
 
       // Download helpers
@@ -1052,12 +1439,10 @@
           'State          : ' + app.applicantSnapshot.state,
           'Percentage     : ' + app.applicantSnapshot.percentage + '%',
           'Family Income  : INR ' + Number(app.applicantSnapshot.familyIncome).toLocaleString('en-IN'),
-          'Aadhar Number  : ' + app.applicantSnapshot.maskedAadhar,
           '',
           'VERIFICATION DOCUMENTS',
-          'Marks Card         : ' + app.documents.marksCard.originalName,
-          'Income Certificate : ' + app.documents.incomeCertificate.originalName,
-          'Aadhar Card        : ' + app.documents.aadharCard.originalName
+          'Marks Card         : ' + (app.documents && app.documents.marksCard ? app.documents.marksCard.originalName : 'Official Portal'),
+          'Income Certificate : ' + (app.documents && app.documents.incomeCertificate ? app.documents.incomeCertificate.originalName : 'Official Portal')
         ];
         if (app.whyEligible && app.whyEligible.length) {
           lines.push('', 'ELIGIBILITY REASONS');
@@ -1139,9 +1524,13 @@
         if (route.name.indexOf('admin') === 0 && admin) {
           rightBtn = '<button type="button" class="btn btn-dark btn-sm" id="nav-admin-logout">Admin Logout</button>';
         } else if (student) {
-          rightBtn = '<button type="button" class="btn btn-dark btn-sm" id="nav-logout-btn">Logout</button>';
+          rightBtn =
+            '<div class="flex-gap">' +
+              '<button type="button" class="btn btn-secondary btn-sm" id="nav-switch-btn">Switch Account</button>' +
+              '<button type="button" class="btn btn-dark btn-sm" id="nav-logout-btn">Logout</button>' +
+            '</div>';
         } else {
-          rightBtn = '<a href="#/login" class="btn btn-primary btn-sm">Sign In</a>';
+          rightBtn = '<a href="#/login" class="btn btn-primary btn-sm">Login</a>';
         }
 
         el.innerHTML =
@@ -1156,6 +1545,15 @@
           navLogout.addEventListener('click', function () {
             logoutStudent();
             uiState.loginSuccessMsg = '';
+            uiState.loginErrorMsg = '';
+            go('login');
+          });
+        }
+        var navSwitch = document.getElementById('nav-switch-btn');
+        if (navSwitch) {
+          navSwitch.addEventListener('click', function () {
+            logoutStudent();
+            uiState.loginSuccessMsg = 'Signed out. Login with another account or create a new one.';
             uiState.loginErrorMsg = '';
             go('login');
           });
@@ -1177,36 +1575,37 @@
         var errorHtml = uiState.loginErrorMsg
           ? '<div role="alert" class="alert alert-error">' + esc(uiState.loginErrorMsg) + '</div>'
           : '';
+        var totalRegistered = getAllUsers().length;
 
         return (
           '<div class="auth-wrap">' +
             '<div class="card auth-card">' +
-              '<h1 class="page-title" style="font-size:24px;">Sign In</h1>' +
-              '<p class="page-sub" style="margin-bottom:20px;">Sign in with your email and password to open your Scholarship Dashboard.</p>' +
+              '<h1 class="page-title" style="font-size:24px;">Student Login</h1>' +
+              '<p class="page-sub" style="margin-bottom:20px;">Login with your Email ID or Mobile Number and Password to check scholarship eligibility.</p>' +
               successHtml +
               errorHtml +
-              '<form id="login-form">' +
+              '<form id="login-form" autocomplete="on" method="post">' +
                 '<div class="form-group">' +
-                  '<label class="form-label" for="login-email">Email Address</label>' +
-                  '<input class="form-control" id="login-email" type="email" required placeholder="student@example.com" />' +
+                  '<label class="form-label" for="login-email">Email ID or Mobile Number</label>' +
+                  '<input class="form-control" id="login-email" name="email" type="text" value="" autocomplete="username" required placeholder="student@example.com or 9876543210" />' +
                 '</div>' +
                 '<div class="form-group">' +
                   '<label class="form-label" for="login-password">Password</label>' +
                   '<div class="input-wrap">' +
-                    '<input class="form-control" id="login-password" type="password" required placeholder="Enter your password" style="padding-right:58px;" />' +
+                    '<input class="form-control" id="login-password" name="password" type="password" value="" autocomplete="current-password" required placeholder="Enter your password" style="padding-right:58px;" />' +
                     '<button type="button" class="input-toggle" data-toggle="login-password">Show</button>' +
                   '</div>' +
                 '</div>' +
                 '<div class="flex-between" style="margin-bottom:18px;font-size:13px;">' +
-                  '<label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" checked /> Remember me</label>' +
                   '<a href="#/forgot-password">Forgot password?</a>' +
+                  '<a href="#/signup" style="font-weight:600;">New user? Sign Up</a>' +
                 '</div>' +
-                '<button type="submit" class="btn btn-primary btn-block">Sign In</button>' +
+                '<button type="submit" class="btn btn-primary btn-block" style="margin-bottom:10px;">Login</button>' +
+                '<button type="button" id="login-switch-btn" class="btn btn-secondary btn-block">Switch Account / Use Different Account</button>' +
               '</form>' +
               '<div class="alert alert-info" style="margin-top:18px;margin-bottom:0;font-size:12px;">' +
-                'Demo student: <span class="mono">aarav.sharma@student.edu</span> · Password: <span class="mono">Student@123</span>' +
+                'Accounts stored on this device: <strong>' + totalRegistered + '</strong> · Demo: <span class="mono">aarav.sharma@student.edu</span> (or <span class="mono">9876543210</span>) / <span class="mono">Student@123</span>' +
               '</div>' +
-              '<p class="text-center text-sm muted" style="margin:18px 0 0;">Don\'t have an account? <a href="#/signup" style="font-weight:600;">Sign up</a></p>' +
             '</div>' +
           '</div>'
         );
@@ -1217,127 +1616,617 @@
         return a.name === b.name && a.size === b.size;
       }
 
-      function allThreeSameSignupDocs() {
-        return (
-          uiState.aadhaarFile &&
-          uiState.incomeFile &&
-          uiState.casteFile &&
-          isSameDocEntry(uiState.aadhaarFile, uiState.incomeFile) &&
-          isSameDocEntry(uiState.incomeFile, uiState.casteFile)
-        );
+      function allSignupDocsSame() {
+        var uploaded = [
+          uiState.marksFile,
+          uiState.incomeFile,
+          uiState.casteFile
+        ].filter(Boolean);
+        if (uploaded.length < 2) return false;
+        return uploaded.every(function (entry) {
+          return isSameDocEntry(entry, uploaded[0]);
+        });
+      }
+
+      function getTesseractInstance() {
+        var existing = window.__TesseractLib || window.Tesseract;
+        if (existing && typeof existing.recognize === 'function') {
+          return Promise.resolve(existing);
+        }
+        return new Promise(function (resolve, reject) {
+          var s = document.createElement('script');
+          s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@7/dist/tesseract.min.js';
+          s.onload = function () {
+            var lib = window.__TesseractLib || window.Tesseract;
+            if (lib && typeof lib.recognize === 'function') resolve(lib);
+            else reject(new Error('Tesseract OCR failed to initialize.'));
+          };
+          s.onerror = function () {
+            reject(new Error('Could not load Tesseract OCR library.'));
+          };
+          document.head.appendChild(s);
+        });
+      }
+
+      async function renderPdfFirstPageCanvas(file) {
+        var pdfjs = window.__pdfjsLib;
+        if (!pdfjs || typeof pdfjs.getDocument !== 'function') {
+          throw new Error('PDF renderer is still loading. Please try again in a moment.');
+        }
+        var buf = await file.arrayBuffer();
+        var pdf = await pdfjs.getDocument({ data: new Uint8Array(buf) }).promise;
+        var page = await pdf.getPage(1);
+        var viewport = page.getViewport({ scale: 2.0 });
+        var canvas = document.createElement('canvas');
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        var ctx = canvas.getContext('2d');
+        await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+        return canvas;
+      }
+
+      async function extractTextWithAI(fileEntry) {
+        var file = fileEntry && fileEntry.file ? fileEntry.file : fileEntry;
+        if (!file) throw new Error('No file found for verification.');
+        var Tesseract = await getTesseractInstance();
+        var isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
+        var ocrSource = isPdf ? await renderPdfFirstPageCanvas(file) : file;
+        var res = await Tesseract.recognize(ocrSource, 'eng');
+        return (res && res.data && res.data.text ? res.data.text : '').trim();
+      }
+
+      function normalizeAlphaText(str) {
+        return String(str || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+      }
+
+      function doesNameMatch(extractedText, studentName) {
+        var normName = normalizeAlphaText(studentName);
+        if (!normName) return false;
+        var normDoc = normalizeAlphaText(extractedText);
+        if (!normDoc) return false;
+        if (normDoc.indexOf(normName) !== -1) return true;
+        var tokens = normName.split(' ').filter(function (t) { return t.length >= 2; });
+        if (!tokens.length) return false;
+        var matchedCount = tokens.filter(function (tok) {
+          return normDoc.indexOf(tok) !== -1;
+        }).length;
+        return matchedCount === tokens.length || (tokens.length >= 3 && matchedCount / tokens.length >= 0.75);
+      }
+
+      function extractLikelyName(extractedText) {
+        var raw = String(extractedText || '');
+        var lines = raw.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+        var labelMatch = raw.match(/(?:name|holder|applicant|shri|smt|kumari|to)\s*[:\-]?\s*([A-Za-z][A-Za-z\s\.]{2,40})/i);
+        if (labelMatch && labelMatch[1]) {
+          var cleanedLabel = labelMatch[1].replace(/\s+/g, ' ').trim();
+          if (!/government|india|unique|aadhaar|aadhar|authority|certificate/i.test(cleanedLabel)) {
+            return cleanedLabel;
+          }
+        }
+        var skipWords = /^(government|unique|identification|authority|india|aadhaar|aadhar|male|female|dob|year|address|enrollment|help|www|http)/i;
+        for (var i = 0; i < lines.length; i++) {
+          var line = lines[i].replace(/[^A-Za-z\s\.]/g, ' ').replace(/\s+/g, ' ').trim();
+          var words = line.split(' ').filter(Boolean);
+          if (words.length >= 2 && words.length <= 4 && line.length >= 4 && line.length <= 40 && !skipWords.test(line)) {
+            return line;
+          }
+        }
+        return 'Not detected';
+      }
+
+      function extractIncomeNumber(text) {
+        var raw = String(text || '');
+        var lakhMatch = raw.match(/(\d+(?:\.\d+)?)\s*(?:lakh|lakhs|lac|lacs)/i);
+        if (lakhMatch && lakhMatch[1]) {
+          return Math.round(parseFloat(lakhMatch[1]) * 100000);
+        }
+        var keywordPattern = /(?:annual\s*income|family\s*income|total\s*income|income|rs\.?|inr|₹)\s*[:=\-]?\s*(?:rs\.?|inr|₹)?\s*([\d,]{4,12}(?:\.\d{1,2})?)/gi;
+        var m;
+        var candidates = [];
+        while ((m = keywordPattern.exec(raw)) !== null) {
+          var val = parseFloat(m[1].replace(/,/g, ''));
+          if (!isNaN(val) && val >= 1000) candidates.push(val);
+        }
+        if (candidates.length) {
+          return Math.max.apply(null, candidates);
+        }
+        var commaMatches = raw.match(/\b\d{1,3}(?:,\d{2,3}){1,3}\b/g);
+        if (commaMatches && commaMatches.length) {
+          var parsed = commaMatches.map(function (s) { return parseFloat(s.replace(/,/g, '')); }).filter(function (n) { return !isNaN(n) && n >= 1000; });
+          if (parsed.length) return Math.max.apply(null, parsed);
+        }
+        var plainMatches = raw.match(/\b\d{5,8}\b/g);
+        if (plainMatches && plainMatches.length) {
+          var validPlain = plainMatches.map(Number).filter(function (n) { return n >= 10000 && !(n >= 1900 && n <= 2099); });
+          if (validPlain.length) return validPlain[0];
+        }
+        return null;
+      }
+
+      function verifyMarksWithAI(text) {
+        var raw = String(text || '');
+        var hasFail = /\b(fail|failed)\b/i.test(raw);
+        var hasMarksOrSubject = /\b(marks?|subjects?|marksheet)\b/i.test(raw);
+
+        if (hasFail) {
+          return { status: 'red', message: '❌ AI: You FAILED, Not Eligible' };
+        }
+        if (!hasMarksOrSubject) {
+          return { status: 'yellow', message: '⚠️ Not a Marks Card' };
+        }
+
+        // Strip numbered label prefixes (e.g. "Subject 1:", "Sem 2", "Part 1") so label numbers aren't mistaken for marks
+        var cleanedForScores = raw
+          .replace(/\b(?:subject|paper|sem(?:ester)?|part|class|std|unit|module)\s*\d+\s*[:=\-]?/gi, 'subject ')
+          .replace(/\b(?:roll|reg(?:istration)?|hall\s*ticket|seat|enroll(?:ment)?)\s*(?:no\.?|number)?\s*[:=\-]?\s*\d+/gi, '');
+
+        // Extract subject marks / percentage (0 - 100 scale)
+        var scores = [];
+        var labeledMatches = cleanedForScores.match(/(?:marks|total|score|obtained|percentage|percent|pct|subject|math(?:ematics)?|science|english|hindi|kannada|tamil|telugu|marathi|physics|chemistry|biology|social|computer)[^\d\n]{0,18}(\d{1,3}(?:\.\d+)?)/gi) || [];
+        labeledMatches.forEach(function (chunk) {
+          var numM = chunk.match(/(\d{1,3}(?:\.\d+)?)$/);
+          if (numM) {
+            var n = parseFloat(numM[1]);
+            if (n >= 0 && n <= 100) scores.push(n);
+          }
+        });
+        var pctMatches = cleanedForScores.match(/(\d{1,3}(?:\.\d+)?)\s*%/g) || [];
+        pctMatches.forEach(function (chunk) {
+          var n = parseFloat(chunk);
+          if (n >= 0 && n <= 100) scores.push(n);
+        });
+        var slashPattern = /\b(\d{1,4})\s*\/\s*(\d{2,4})\b/g;
+        var sm;
+        while ((sm = slashPattern.exec(cleanedForScores)) !== null) {
+          var num = parseFloat(sm[1]);
+          var den = parseFloat(sm[2]);
+          if (den >= 50 && num >= 0 && num <= den) {
+            scores.push((num / den) * 100);
+          }
+        }
+        if (!scores.length) {
+          var fallbackNums = cleanedForScores.match(/\b(\d{1,2})\b/g) || [];
+          fallbackNums.forEach(function (s) {
+            var n = parseInt(s, 10);
+            if (n >= 0 && n <= 100) scores.push(n);
+          });
+        }
+
+        var hasLowMark = scores.some(function (n) { return n < 35; });
+        if (hasLowMark) {
+          return { status: 'red', message: '❌ AI: You FAILED, Not Eligible' };
+        }
+
+        var hasPass = /\b(pass|passed)\b/i.test(raw);
+        var hasAbove35 = scores.some(function (n) { return n > 35; });
+        if (hasPass && hasAbove35) {
+          return { status: 'green', message: '✅ AI: Passed, Verified' };
+        }
+        return { status: 'yellow', message: '⚠️ Not a Marks Card' };
+      }
+
+      function verifyIncomeWithAI(text, studentName) {
+        var income = extractIncomeNumber(text);
+        if (income !== null && income >= 250000) {
+          return { status: 'red', message: '❌ AI: Income too high (≥ ₹2.5 Lakhs), Not Eligible', income: income };
+        }
+        if (!doesNameMatch(text, studentName)) {
+          return { status: 'red', message: '❌ AI: This Income Certificate belongs to someone else (Name mismatch)', income: income };
+        }
+        return { status: 'green', message: '✅ AI: Income Verified (< ₹2.5 Lakhs & Name matches)', income: income };
+      }
+
+      function evaluateDashboardEligibilityAI(marksText, incomeText, studentName, selectedState, studentProfile) {
+        var marksVerdict = verifyMarksWithAI(marksText);
+        var marksNameOk = doesNameMatch(marksText, studentName);
+        var marksReasons = [];
+        if (marksVerdict.status !== 'green') marksReasons.push(marksVerdict.message);
+        if (!marksNameOk) marksReasons.push('❌ Marks Card name does not match Signup Name (' + studentName + ')');
+
+        var detectedIncome = extractIncomeNumber(incomeText);
+        var incomeNameOk = doesNameMatch(incomeText, studentName);
+        var incomeReasons = [];
+        if (detectedIncome === null) {
+          incomeReasons.push('❌ Could not detect annual income amount on Income Certificate');
+        } else if (detectedIncome >= 250000) {
+          incomeReasons.push('❌ Annual Income ' + formatINR(detectedIncome) + ' is ≥ ₹2.5 Lakhs (Not Eligible)');
+        }
+        if (!incomeNameOk) incomeReasons.push('❌ Income Certificate name does not match Signup Name (' + studentName + ')');
+
+        var allOk = marksReasons.length === 0 && incomeReasons.length === 0;
+        var effectiveIncome = detectedIncome !== null ? detectedIncome : Number((studentProfile && studentProfile.income) || 150000);
+        var evalOut = evaluateEligibility({
+          fullName: studentName,
+          age: Number((studentProfile && studentProfile.age) || 20),
+          gender: (studentProfile && studentProfile.gender) || 'Female',
+          category: (studentProfile && studentProfile.caste) || 'General',
+          state: selectedState || (studentProfile && studentProfile.state) || 'Karnataka',
+          course: (studentProfile && studentProfile.course) || 'Undergraduate (UG)',
+          year: '1st Year',
+          percentage: Number((studentProfile && studentProfile.marks) || 75),
+          familyIncome: effectiveIncome,
+          disability: false,
+          girlStudent: (studentProfile && studentProfile.gender) === 'Female'
+        }, getScholarships());
+
+        var schemesList = (evalOut.eligible && evalOut.eligible.length)
+          ? evalOut.eligible.map(function (e) { return e.scheme || e; })
+          : evalOut.stateSchemes;
+
+        return {
+          eligible: allOk,
+          headline: allOk ? '✅ Eligible' : '❌ Not Eligible',
+          selectedState: selectedState,
+          marksOk: marksReasons.length === 0,
+          marksSummary: marksReasons.length === 0
+            ? 'All subjects clear (Passed) & Name matches ' + studentName
+            : marksReasons.join(' · '),
+          incomeOk: incomeReasons.length === 0,
+          incomeSummary: incomeReasons.length === 0
+            ? 'Income ' + formatINR(detectedIncome) + ' (< ₹2.5 Lakhs) & Name matches ' + studentName
+            : incomeReasons.join(' · '),
+          marksRead: String(marksText || '').replace(/\s+/g, ' ').trim().slice(0, 180),
+          incomeRead: String(incomeText || '').replace(/\s+/g, ' ').trim().slice(0, 180),
+          schemes: allOk ? schemesList : []
+        };
+      }
+
+      function verifyCasteWithAI(text, studentName, selectedCaste) {
+        if (!doesNameMatch(text, studentName)) {
+          return { status: 'red', message: '❌ AI: This Caste Certificate belongs to someone else' };
+        }
+        var castePatterns = {
+          'General': /\b(general|unreserved)\b/i,
+          'OBC': /\b(obc|other backward|backward class)\b/i,
+          'SC': /\b(sc|scheduled caste|schedule caste)\b/i,
+          'ST': /\b(st|scheduled tribe|schedule tribe)\b/i,
+          'EWS': /\b(ews|economically weaker)\b/i,
+          'Minority': /\b(minority|muslim|christian|sikh|buddhist|jain|parsi)\b/i
+        };
+        var pat = castePatterns[selectedCaste] || new RegExp('\\b' + selectedCaste.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i');
+        if (!pat.test(String(text || ''))) {
+          return { status: 'yellow', message: '⚠️ AI: Caste mismatch' };
+        }
+        return { status: 'green', message: '✅ AI: Caste Verified' };
+      }
+
+      // Fresh standalone DocumentUploader component:
+      // Each instance owns its own private inputRef (hidden with display:none) and its own private file state.
+      function DocumentUploader(config) {
+        var file = config.initialFile || null;
+        var aiResult = config.initialAi || null;
+        var isVerifying = false;
+        var errorMsg = '';
+
+        var inputRef = document.createElement('input');
+        inputRef.type = 'file';
+        inputRef.accept = config.accept || '.jpg,.png,.pdf';
+        inputRef.style.display = 'none';
+        inputRef.setAttribute('aria-label', config.label || 'Upload document');
+
+        var container = document.createElement('div');
+        container.className = 'doc-upload-box';
+
+        var labelEl = document.createElement('div');
+        labelEl.className = 'form-label';
+        labelEl.style.marginBottom = '8px';
+        labelEl.textContent = config.label;
+
+        var actionBtn = document.createElement('button');
+        actionBtn.type = 'button';
+
+        var metaHint = document.createElement('span');
+        metaHint.className = 'text-xs muted';
+        metaHint.style.display = 'block';
+        metaHint.style.marginTop = '6px';
+        metaHint.textContent = config.hint || 'Accepted: JPG, PNG, PDF · Max size: 5MB';
+
+        var statusWrap = document.createElement('div');
+
+        actionBtn.addEventListener('click', function () {
+          inputRef.click();
+        });
+
+        function renderUploaderUI() {
+          if (file) {
+            actionBtn.className = 'custom-file-btn has-file';
+            actionBtn.textContent = '🔄 Update File';
+          } else {
+            actionBtn.className = 'custom-file-btn';
+            actionBtn.textContent = '📎 Choose File';
+          }
+
+          statusWrap.innerHTML = '';
+
+          if (errorMsg) {
+            var errBox = document.createElement('div');
+            errBox.setAttribute('role', 'alert');
+            errBox.className = 'doc-err-box';
+            errBox.textContent = errorMsg;
+            statusWrap.appendChild(errBox);
+          }
+
+          if (file) {
+            var greenBox = document.createElement('div');
+            greenBox.className = 'doc-success-box';
+
+            var leftSide = document.createElement('div');
+            leftSide.className = 'doc-preview-left';
+
+            if (file.isImage && file.previewUrl) {
+              var thumb = document.createElement('img');
+              thumb.src = file.previewUrl;
+              thumb.alt = 'Preview of ' + file.name;
+              thumb.className = 'doc-thumb';
+              leftSide.appendChild(thumb);
+            }
+
+            var chosenText = document.createElement('div');
+            chosenText.style.minWidth = '0';
+            chosenText.style.wordBreak = 'break-word';
+            chosenText.innerHTML = '✅ File Has Been Chosen: <strong>' + esc(file.name) + '</strong> <span class="mono text-xs">(' + esc(file.sizeKB) + ' KB)</span>';
+            leftSide.appendChild(chosenText);
+
+            var removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.className = 'btn btn-secondary btn-sm';
+            removeBtn.textContent = '❌ Remove File';
+            removeBtn.addEventListener('click', function () {
+              inputRef.value = '';
+              file = null;
+              aiResult = null;
+              isVerifying = false;
+              errorMsg = '';
+              renderUploaderUI();
+              if (typeof config.onChange === 'function') {
+                config.onChange(null);
+              }
+            });
+
+            greenBox.appendChild(leftSide);
+            greenBox.appendChild(removeBtn);
+            statusWrap.appendChild(greenBox);
+
+            if (file.warning) {
+              var warnBox = document.createElement('div');
+              warnBox.setAttribute('role', 'status');
+              warnBox.className = 'doc-warn-box';
+              warnBox.textContent = file.warning;
+              statusWrap.appendChild(warnBox);
+            }
+
+            if (typeof config.onVerify === 'function') {
+              var aiRow = document.createElement('div');
+              aiRow.className = 'ai-verify-row';
+
+              var verifyBtn = document.createElement('button');
+              verifyBtn.type = 'button';
+              verifyBtn.className = 'btn btn-soft ai-verify-btn';
+              verifyBtn.disabled = isVerifying;
+              verifyBtn.textContent = isVerifying ? '⏳ Verifying with AI...' : '🤖 Verify with AI';
+              verifyBtn.addEventListener('click', async function () {
+                if (!file || isVerifying) return;
+                isVerifying = true;
+                aiResult = null;
+                renderUploaderUI();
+                try {
+                  var result = await config.onVerify(file);
+                  aiResult = result || null;
+                } catch (err) {
+                  aiResult = {
+                    status: 'red',
+                    message: '❌ AI verification error: ' + (err && err.message ? err.message : 'Unable to read document'),
+                    extractedText: ''
+                  };
+                } finally {
+                  isVerifying = false;
+                  renderUploaderUI();
+                  if (typeof config.onAiResult === 'function') {
+                    config.onAiResult(aiResult);
+                  }
+                }
+              });
+
+              aiRow.appendChild(verifyBtn);
+              statusWrap.appendChild(aiRow);
+
+              if (aiResult) {
+                var statusClass = aiResult.status === 'green'
+                  ? 'ai-status-green'
+                  : aiResult.status === 'yellow'
+                    ? 'ai-status-yellow'
+                    : 'ai-status-red';
+                var statusEl = document.createElement('div');
+                statusEl.setAttribute('role', 'status');
+                statusEl.className = 'ai-status-box ' + statusClass;
+                statusEl.textContent = aiResult.message;
+                statusWrap.appendChild(statusEl);
+
+                var snippet = String(aiResult.extractedText || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+                var readEl = document.createElement('div');
+                readEl.className = 'ai-read-box';
+                readEl.innerHTML = '<strong>AI Read:</strong> ' + esc(snippet || '(no readable text found in document)');
+                statusWrap.appendChild(readEl);
+              }
+            }
+          }
+        }
+
+        inputRef.addEventListener('change', function () {
+          var picked = inputRef.files && inputRef.files[0];
+          if (!picked) return;
+
+          var validType = ['image/jpeg', 'image/png', 'application/pdf'].indexOf(picked.type) !== -1 || /\.(jpe?g|png|pdf)$/i.test(picked.name);
+          if (!validType) {
+            inputRef.value = '';
+            file = null;
+            aiResult = null;
+            errorMsg = 'Only JPG, PNG, or PDF files are allowed';
+            renderUploaderUI();
+            if (typeof config.onChange === 'function') config.onChange(null);
+            return;
+          }
+
+          if (picked.size > 5 * 1024 * 1024) {
+            inputRef.value = '';
+            file = null;
+            aiResult = null;
+            errorMsg = 'File too large, max 5MB';
+            renderUploaderUI();
+            if (typeof config.onChange === 'function') config.onChange(null);
+            return;
+          }
+
+          var warning = typeof config.getWarning === 'function' ? config.getWarning(picked.name) : '';
+          var isImage = picked.type === 'image/jpeg' || picked.type === 'image/png' || /\.(jpe?g|png)$/i.test(picked.name);
+          var sizeKB = Math.max(1, Math.round(picked.size / 1024));
+
+          var nextFile = {
+            file: picked,
+            name: picked.name,
+            size: picked.size,
+            sizeKB: sizeKB,
+            mimeType: picked.type || (isImage ? 'image/jpeg' : 'application/pdf'),
+            isImage: isImage,
+            previewUrl: '',
+            warning: warning
+          };
+
+          errorMsg = '';
+          aiResult = null;
+          file = nextFile;
+          renderUploaderUI();
+          if (typeof config.onChange === 'function') {
+            config.onChange(nextFile);
+          }
+
+          var reader = new FileReader();
+          reader.onload = function () {
+            if (!file || file.file !== picked) return;
+            var dataUrl = typeof reader.result === 'string' ? reader.result : '';
+            if (isImage) file.previewUrl = dataUrl;
+            if (dataUrl.length <= 400000) file.storedDataUrl = dataUrl;
+            if (isImage) renderUploaderUI();
+          };
+          reader.readAsDataURL(picked);
+        });
+
+        container.appendChild(labelEl);
+        container.appendChild(inputRef);
+        container.appendChild(actionBtn);
+        container.appendChild(metaHint);
+        container.appendChild(statusWrap);
+
+        renderUploaderUI();
+
+        return {
+          el: container,
+          inputRef: inputRef,
+          getFile: function () { return file; },
+          getAiResult: function () { return aiResult; },
+          clear: function () {
+            inputRef.value = '';
+            file = null;
+            aiResult = null;
+            isVerifying = false;
+            errorMsg = '';
+            renderUploaderUI();
+          }
+        };
+      }
+
+      var signupOtpTimer = null;
+
+      function completeSignupWithOtp(enteredOtp) {
+        var otp = String(enteredOtp || '').trim();
+        if (!uiState.pendingSignup) {
+          return { ok: false, message: 'Please fill the signup form first.' };
+        }
+        if (otp !== '1234') {
+          uiState.signupOtpError = '❌ Wrong OTP';
+          uiState.signupOtpSuccess = '';
+          return { ok: false, message: '❌ Wrong OTP' };
+        }
+        signupStudent(uiState.pendingSignup);
+        uiState.signupOtpError = '';
+        uiState.signupOtpSuccess = '✅ Mobile Verified! Account Created!';
+        return { ok: true, message: '✅ Mobile Verified! Account Created!' };
+      }
+
+      function finalizeSignupToLogin() {
+        uiState.signupValues = createDefaultSignupValues();
+        uiState.signupOtpStep = false;
+        uiState.signupOtpInput = '';
+        uiState.signupOtpError = '';
+        uiState.signupOtpSuccess = '';
+        uiState.pendingSignup = null;
+        uiState.studentName = '';
+        uiState.loginErrorMsg = '';
+        uiState.dashboardBanner = '';
+        uiState.loginSuccessMsg = 'Account Created! Please Login';
+        go('login');
       }
 
       function renderSignup() {
         var sv = uiState.signupValues;
         var noticeHtml = uiState.signupNotice
-          ? '<div role="status" class="alert alert-warn">' + esc(uiState.signupNotice) + '</div>'
+          ? '<div role="alert" class="alert alert-error">' + esc(uiState.signupNotice) + '</div>'
           : '';
-        var duplicateErrorHtml = allThreeSameSignupDocs()
-          ? '<div role="alert" class="alert alert-error">❌ Same file uploaded for all documents. Please upload different documents</div>'
-          : '';
-        var today = new Date().toISOString().split('T')[0];
 
-        var lenOk = sv.password.length >= 8;
-        var capOk = /[A-Z]/.test(sv.password);
-        var numOk = /[0-9]/.test(sv.password);
-        var spcOk = /[^A-Za-z0-9]/.test(sv.password);
-
-        function renderDocField(key, title, inputId, fileState, slotError) {
-          var errBox = slotError
-            ? '<div role="alert" class="doc-err-box">' + esc(slotError) + '</div>'
+        var otpSectionHtml = '';
+        if (uiState.signupOtpStep && uiState.pendingSignup) {
+          var otpErrHtml = uiState.signupOtpError
+            ? '<div role="alert" class="alert alert-error" style="margin-top:10px;margin-bottom:0;">' + esc(uiState.signupOtpError) + '</div>'
             : '';
-          var uploadedBox = '';
-          var warnBox = '';
-          if (fileState) {
-            var thumb = fileState.isImage && fileState.previewUrl
-              ? '<img src="' + esc(fileState.previewUrl) + '" alt="Preview of ' + esc(fileState.name) + '" class="doc-thumb" />'
-              : '';
-            uploadedBox =
-              '<div class="doc-success-box">' +
-                '<div class="doc-preview-left">' +
-                  thumb +
-                  '<div style="min-width:0;word-break:break-word;">✅ File Uploaded: <strong>' + esc(fileState.name) + '</strong> - <span class="mono">' + esc(fileState.sizeKB) + ' KB</span></div>' +
-                '</div>' +
-                '<button type="button" class="btn btn-secondary btn-sm" data-remove-signup-doc="' + key + '">Remove</button>' +
-              '</div>';
-            if (fileState.warning) {
-              warnBox = '<div role="status" class="doc-warn-box">' + esc(fileState.warning) + '</div>';
-            }
-          }
+          var otpOkHtml = uiState.signupOtpSuccess
+            ? '<div role="status" class="alert alert-success" style="margin-top:10px;margin-bottom:0;font-weight:700;">' + esc(uiState.signupOtpSuccess) + '</div>'
+            : '';
 
-          return (
-            '<div class="doc-upload-box">' +
-              '<label class="form-label" for="' + inputId + '" style="margin-bottom:8px;">' + esc(title) + '</label>' +
-              '<label class="file-picker-zone" for="' + inputId + '">' +
-                '<input id="' + inputId + '" type="file" accept=".jpg,.png,.pdf" class="file-input-big" data-signup-doc="' + key + '" />' +
-                '<span class="text-xs muted" style="display:block;margin-top:6px;">Accepted: JPG, PNG, PDF · Max size: 5MB</span>' +
-              '</label>' +
-              errBox +
-              uploadedBox +
-              warnBox +
-            '</div>'
-          );
+          otpSectionHtml =
+            '<div id="signup-otp-section" style="margin-top:20px;padding:18px;border:2px solid var(--primary-border);border-radius:var(--radius-sm);background:var(--primary-soft);">' +
+              '<div style="font-weight:700;font-size:15px;color:var(--ink);margin-bottom:4px;">OTP sent to your Mobile Number ' + esc(uiState.pendingSignup.mobile) + '</div>' +
+              '<div class="text-xs muted" style="margin-bottom:12px;">Demo OTP: <strong class="mono" style="color:var(--ink);">1234</strong></div>' +
+              '<form id="su-otp-form">' +
+                '<div class="form-group" style="margin-bottom:10px;">' +
+                  '<label class="form-label" for="su-otp-input">Enter OTP</label>' +
+                  '<input class="form-control mono" id="su-otp-input" type="text" inputmode="numeric" maxlength="6" required value="' + esc(uiState.signupOtpInput) + '" placeholder="Enter 6-digit OTP (Demo: 1234)" style="letter-spacing:3px;font-size:16px;" />' +
+                '</div>' +
+                '<button type="submit" id="su-verify-otp-btn" class="btn btn-primary btn-block" style="min-height:44px;" ' + (uiState.signupOtpSuccess ? 'disabled' : '') + '>Verify OTP</button>' +
+              '</form>' +
+              otpErrHtml +
+              otpOkHtml +
+            '</div>';
         }
 
         return (
           '<div class="auth-wrap">' +
-            '<div class="card auth-card auth-card-lg" style="max-width:600px;">' +
-              '<h1 class="page-title" style="font-size:24px;">Sign Up</h1>' +
-              '<p class="page-sub" style="margin-bottom:20px;">Create your student account and upload your verification documents.</p>' +
+            '<div class="card auth-card">' +
+              '<h1 class="page-title" style="font-size:24px;">Create Student Account</h1>' +
+              '<p class="page-sub" style="margin-bottom:18px;">Quick signup with 4 details. You can add your academic details and check scholarship eligibility right after logging in.</p>' +
               noticeHtml +
-              duplicateErrorHtml +
-              '<form id="signup-form">' +
+              '<form id="signup-form" autocomplete="on">' +
                 '<div class="form-group">' +
                   '<label class="form-label" for="su-name">Full Name</label>' +
-                  '<input class="form-control" id="su-name" type="text" required value="' + esc(sv.fullName) + '" placeholder="e.g. Aarav Sharma" />' +
-                '</div>' +
-                '<div class="grid-2">' +
-                  '<div class="form-group">' +
-                    '<label class="form-label" for="su-email">Email</label>' +
-                    '<input class="form-control" id="su-email" type="email" required value="' + esc(sv.email) + '" placeholder="you@example.com" />' +
-                  '</div>' +
-                  '<div class="form-group">' +
-                    '<label class="form-label" for="su-mobile">Mobile</label>' +
-                    '<input class="form-control mono" id="su-mobile" type="tel" maxlength="10" required value="' + esc(sv.mobile) + '" placeholder="9876543210" />' +
-                  '</div>' +
+                  '<input class="form-control" id="su-name" name="name" type="text" required value="' + esc(sv.fullName) + '" placeholder="e.g. Priya Sharma" />' +
                 '</div>' +
                 '<div class="form-group">' +
-                  '<label class="form-label" for="su-dob">Date of Birth</label>' +
-                  '<input class="form-control" id="su-dob" type="date" max="' + today + '" required value="' + esc(sv.dateOfBirth) + '" />' +
+                  '<label class="form-label" for="su-email">Email ID</label>' +
+                  '<input class="form-control" id="su-email" name="email" type="email" autocomplete="username" required value="' + esc(sv.email) + '" placeholder="priya@example.com" />' +
+                '</div>' +
+                '<div class="form-group">' +
+                  '<label class="form-label" for="su-mobile">Mobile Number</label>' +
+                  '<input class="form-control mono" id="su-mobile" name="mobile" type="tel" inputmode="numeric" maxlength="10" required value="' + esc(sv.mobile) + '" placeholder="9876543210" />' +
                 '</div>' +
                 '<div class="form-group">' +
                   '<label class="form-label" for="su-password">Password</label>' +
                   '<div class="input-wrap">' +
-                    '<input class="form-control" id="su-password" type="password" required value="' + esc(sv.password) + '" placeholder="Create a password" style="padding-right:58px;" />' +
+                    '<input class="form-control" id="su-password" name="password" type="password" minlength="8" autocomplete="new-password" required value="' + esc(sv.password) + '" placeholder="Min 8 characters" style="padding-right:58px;" />' +
                     '<button type="button" class="input-toggle" data-toggle="su-password">Show</button>' +
                   '</div>' +
-                  '<div class="pw-checks" id="su-pw-checks">' +
-                    '<div class="pw-check ' + (lenOk ? 'ok' : '') + '" data-rule="len">• Min 8 characters</div>' +
-                    '<div class="pw-check ' + (capOk ? 'ok' : '') + '" data-rule="cap">• 1 capital letter</div>' +
-                    '<div class="pw-check ' + (numOk ? 'ok' : '') + '" data-rule="num">• 1 number</div>' +
-                    '<div class="pw-check ' + (spcOk ? 'ok' : '') + '" data-rule="spc">• 1 special character</div>' +
-                  '</div>' +
                 '</div>' +
-                '<div class="form-group">' +
-                  '<label class="form-label" for="su-confirm">Confirm Password</label>' +
-                  '<input class="form-control" id="su-confirm" type="password" required value="' + esc(sv.confirmPassword) + '" placeholder="Re-enter password" />' +
-                '</div>' +
-                '<hr class="divider" />' +
-                '<div style="margin-bottom:14px;">' +
-                  '<h2 style="font-size:16px;margin:0 0 4px;">Upload Documents</h2>' +
-                  '<p class="text-xs muted" style="margin:0;">Upload Aadhaar Card, Income Certificate, and Caste Certificate (JPG, PNG, or PDF, max 5MB).</p>' +
-                '</div>' +
-                renderDocField('aadhaarFile', '1. Aadhaar Card', 'su-aadhaar-file', uiState.aadhaarFile, uiState.aadhaarError) +
-                renderDocField('incomeFile', '2. Income Certificate', 'su-income-file', uiState.incomeFile, uiState.incomeError) +
-                renderDocField('casteFile', '3. Caste Certificate', 'su-caste-file', uiState.casteFile, uiState.casteError) +
-                '<div class="form-group" style="margin-top:12px;">' +
-                  '<label style="display:flex;align-items:center;gap:10px;font-size:14px;font-weight:500;cursor:pointer;padding:8px 0;">' +
-                    '<input type="checkbox" id="su-confirm-docs" style="width:18px;height:18px;" ' + (sv.confirmDocs ? 'checked' : '') + ' />' +
-                    '<span>I confirm this is correct document</span>' +
-                  '</label>' +
-                '</div>' +
-                '<button type="submit" class="btn btn-primary btn-block" style="min-height:46px;">Sign Up</button>' +
+                '<button type="submit" id="su-submit-btn" class="btn btn-primary btn-block" style="min-height:46px;">Create Account</button>' +
               '</form>' +
+              otpSectionHtml +
               '<p class="text-center text-sm muted" style="margin:18px 0 0;">Already have account? <a href="#/login" style="font-weight:600;">Login</a></p>' +
             '</div>' +
           '</div>'
@@ -1398,18 +2287,81 @@
         );
       }
 
+      function renderSchemePopupHtml(student, schemesList, selectedState) {
+        var cards = schemesList.map(function (raw) {
+          var s = adaptRealScheme(raw);
+          var amtDisplay = s.amountLabel || formatINR(s.amount);
+          var portalUrl = s.officialWebsite || 'https://scholarships.gov.in/';
+          return (
+            '<div style="padding:14px;border:1px solid var(--border);border-radius:var(--radius-sm);background:#fafbfc;margin-bottom:10px;">' +
+              '<div class="flex-between" style="align-items:flex-start;gap:12px;">' +
+                '<div style="flex:1;min-width:220px;">' +
+                  '<div class="text-xs" style="color:var(--primary);font-weight:700;margin-bottom:3px;">' + esc(s.provider) + ' · ' + esc((s.states || ['All India']).join(', ')) + '</div>' +
+                  '<div style="font-size:15px;font-weight:700;color:var(--ink);margin-bottom:6px;">' + esc(s.title) + '</div>' +
+                  '<div class="meta-row">' +
+                    '<span>Amount: <strong class="mono" style="color:var(--success);">' + esc(amtDisplay) + '</strong></span>' +
+                    '<span>·</span>' +
+                    '<span>Last Date: <strong>' + esc(formatDate(s.lastDate)) + '</strong></span>' +
+                  '</div>' +
+                '</div>' +
+                '<a href="' + esc(portalUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">Apply on Official Portal ↗</a>' +
+              '</div>' +
+            '</div>'
+          );
+        }).join('');
+
+        return (
+          '<div class="modal-backdrop" id="scheme-popup-backdrop">' +
+            '<div class="modal-box" style="max-width:760px;">' +
+              '<div class="flex-between" style="margin-bottom:12px;">' +
+                '<div>' +
+                  '<div class="ai-status-green" style="display:inline-block;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:700;margin-bottom:6px;">✅ Eligible for ' + schemesList.length + ' Official Schemes</div>' +
+                  '<h2 style="margin:0;font-size:20px;">Official Scholarship Schemes (' + esc(selectedState) + ')</h2>' +
+                '</div>' +
+                '<button type="button" id="close-scheme-popup" aria-label="Close" style="background:none;border:none;font-size:20px;cursor:pointer;padding:4px 8px;">✕</button>' +
+              '</div>' +
+              '<div class="alert alert-info" style="font-size:12px;margin-bottom:14px;">🔒 Final verification, Aadhaar OTP, and Bank Details will be handled securely by Official Government Portal. We do NOT collect them here.</div>' +
+              '<div style="max-height:54vh;overflow-y:auto;padding-right:4px;">' + cards + '</div>' +
+              '<div class="flex-between" style="margin-top:14px;">' +
+                '<a href="#/scholarships" id="popup-browse-all" class="btn btn-secondary btn-sm">Browse All Schemes</a>' +
+                '<button type="button" class="btn btn-dark btn-sm" id="close-scheme-popup-2">Close</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>'
+        );
+      }
+
+      function openSchemePopupModal(student, schemesList, selectedState) {
+        var modalRoot = document.getElementById('modal-root');
+        if (!modalRoot) return;
+        modalRoot.innerHTML = renderSchemePopupHtml(student, schemesList, selectedState);
+        var close1 = document.getElementById('close-scheme-popup');
+        var close2 = document.getElementById('close-scheme-popup-2');
+        var browseAll = document.getElementById('popup-browse-all');
+        if (close1) close1.onclick = closeModal;
+        if (close2) close2.onclick = closeModal;
+        if (browseAll) browseAll.onclick = closeModal;
+      }
+
       function renderDashboard() {
         var student = getStudentSession();
         var schemes = getScholarships();
         var schemeMap = {};
         schemes.forEach(function (s) { schemeMap[s._id] = s; });
 
-        var apps = readJson(KEYS.applications, []).filter(function (a) { return a.userId === student.id; }).map(function (a) {
+        var apps = readJson(KEYS.applications, []).filter(function (a) {
+          return a.studentEmail === student.email || a.userId === student.id;
+        }).map(function (a) {
           return Object.assign({}, a, { scholarship: schemeMap[a.scholarshipId] || a.scholarship });
         });
 
-        var vault = getVault(student.id);
-        var vaultCount = vault ? [vault.marksCard, vault.incomeCertificate, vault.aadharCard].filter(Boolean).length : 0;
+        var vault = getVault(student.id, student.email);
+        var docs = Object.assign({}, student.documents || {}, vault ? {
+          marksCard: vault.marksCard || (student.documents && student.documents.marksCard),
+          incomeCertificate: vault.incomeCertificate || (student.documents && student.documents.incomeCertificate),
+          casteCertificate: vault.casteCertificate || (student.documents && student.documents.casteCertificate)
+        } : {});
+        var vaultCount = [docs.marksCard, docs.incomeCertificate].filter(Boolean).length;
 
         var counts = {
           total: apps.length,
@@ -1422,14 +2374,179 @@
         var bannerHtml = uiState.dashboardBanner
           ? '<div role="status" class="alert alert-success flex-between"><span>' + esc(uiState.dashboardBanner) + '</span><button type="button" id="dismiss-dash-banner" style="background:none;border:none;font-weight:700;cursor:pointer;color:inherit;">✕</button></div>'
           : '';
+        var profileNoticeHtml = uiState.profileNotice
+          ? '<div role="status" class="alert alert-success">' + esc(uiState.profileNotice) + '</div>'
+          : '';
+        var profileErrorHtml = uiState.profileError
+          ? '<div role="alert" class="alert alert-error">' + esc(uiState.profileError) + '</div>'
+          : '';
+
+        var epStateOpts = getIndianStates().map(function (s) {
+          return '<option value="' + esc(s) + '"' + (student.state === s ? ' selected' : '') + '>' + esc(s) + '</option>';
+        }).join('');
+        var epCasteOpts = CATEGORIES.map(function (c) {
+          return '<option value="' + esc(c) + '"' + (student.caste === c ? ' selected' : '') + '>' + esc(c) + '</option>';
+        }).join('');
+        var epGenderOpts = ['Female', 'Male', 'Other'].map(function (g) {
+          return '<option value="' + esc(g) + '"' + (student.gender === g ? ' selected' : '') + '>' + esc(g) + '</option>';
+        }).join('');
+        var epCourseOpts = COURSES.map(function (c) {
+          return '<option value="' + esc(c) + '"' + (student.course === c ? ' selected' : '') + '>' + esc(c) + '</option>';
+        }).join('');
+
+        var today = new Date().toISOString().split('T')[0];
+        var profileFormCardHtml =
+          '<section class="card" style="margin-bottom:28px;">' +
+            '<div class="flex-between" style="margin-bottom:14px;">' +
+              '<div>' +
+                '<h2 style="margin:0;font-size:19px;">Profile Details Form</h2>' +
+                '<p class="text-xs muted" style="margin:3px 0 0;">Account ID: <span class="mono">' + esc(student.email) + '</span> · Mobile: <span class="mono">' + esc(student.mobile) + '</span></p>' +
+              '</div>' +
+            '</div>' +
+            profileNoticeHtml +
+            profileErrorHtml +
+            '<form id="dash-profile-form">' +
+              '<div class="grid-3">' +
+                '<div class="form-group"><label class="form-label" for="ep-name">Full Name</label><input class="form-control" id="ep-name" required value="' + esc(student.fullName) + '" /></div>' +
+                '<div class="form-group"><label class="form-label" for="ep-mobile">Mobile Number</label><input class="form-control mono" id="ep-mobile" maxlength="10" required value="' + esc(student.mobile) + '" /></div>' +
+                '<div class="form-group"><label class="form-label" for="ep-dob">Date of Birth (DOB)</label><input class="form-control" id="ep-dob" type="date" max="' + today + '" value="' + esc(student.dateOfBirth || '') + '" /></div>' +
+                '<div class="form-group"><label class="form-label" for="ep-gender">Gender</label><select class="form-control" id="ep-gender">' + epGenderOpts + '</select></div>' +
+                '<div class="form-group"><label class="form-label" for="ep-caste">Caste / Category</label><select class="form-control" id="ep-caste">' + epCasteOpts + '</select></div>' +
+                '<div class="form-group"><label class="form-label" for="ep-income">Annual Income (₹)</label><input class="form-control mono" id="ep-income" type="number" min="0" placeholder="e.g. 180000" value="' + esc(student.income !== undefined && student.income !== null && student.income !== '' ? student.income : '') + '" /></div>' +
+                '<div class="form-group"><label class="form-label" for="ep-course">Course</label><select class="form-control" id="ep-course">' + epCourseOpts + '</select></div>' +
+                '<div class="form-group"><label class="form-label" for="ep-college">College / School Name</label><input class="form-control" id="ep-college" placeholder="e.g. RV College of Engineering" value="' + esc(student.college || '') + '" /></div>' +
+                '<div class="form-group"><label class="form-label" for="ep-marks">Marks %</label><input class="form-control mono" id="ep-marks" type="number" step="0.1" min="0" max="100" placeholder="e.g. 84.5" value="' + esc(student.marks !== undefined && student.marks !== null && student.marks !== '' ? student.marks : '') + '" /></div>' +
+                '<div class="form-group"><label class="form-label" for="ep-state">State</label><select class="form-control" id="ep-state">' + epStateOpts + '</select></div>' +
+                '<div class="form-group"><label class="form-label" for="ep-district">District</label><input class="form-control" id="ep-district" placeholder="e.g. Bengaluru Urban" value="' + esc(student.district || '') + '" /></div>' +
+                '<div class="form-group"><label class="form-label" for="ep-pincode">Pincode</label><input class="form-control mono" id="ep-pincode" maxlength="6" placeholder="560001" value="' + esc(student.pincode || '') + '" /></div>' +
+              '</div>' +
+              '<div class="grid-2">' +
+                '<div class="form-group"><label class="form-label" for="ep-perm-addr">Permanent Address</label><textarea class="form-control" id="ep-perm-addr" rows="2" placeholder="House No, Street, City">' + esc(student.permanentAddress || '') + '</textarea></div>' +
+                '<div class="form-group">' +
+                  '<div class="flex-between" style="margin-bottom:6px;"><label class="form-label" for="ep-curr-addr" style="margin:0;">Current Address</label><label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input type="checkbox" id="ep-same-addr" ' + (student.sameAsPermanent ? 'checked' : '') + ' /> Same as Permanent</label></div>' +
+                  '<textarea class="form-control" id="ep-curr-addr" rows="2" placeholder="Hostel / PG / Local Address">' + esc(student.currentAddress || '') + '</textarea>' +
+                '</div>' +
+              '</div>' +
+              '<div class="flex-between">' +
+                '<span class="text-xs muted">All extra student details stay securely on your Dashboard, not on Signup.</span>' +
+                '<button type="submit" class="btn btn-primary" id="save-dash-profile-btn">Save Profile Details</button>' +
+              '</div>' +
+            '</form>' +
+          '</section>';
+
+        var selectedDashState = uiState.dashEligState || student.state || 'Karnataka';
+        var dashStateOptions = getIndianStates().map(function (s) {
+          return '<option value="' + esc(s) + '"' + (selectedDashState === s ? ' selected' : '') + '>' + esc(s) + '</option>';
+        }).join('');
+
+        var eligStatusHtml = '';
+        if (uiState.dashEligStatus) {
+          var st = uiState.dashEligStatus;
+          if (st.error) {
+            eligStatusHtml = '<div role="alert" class="alert alert-error" style="margin-top:14px;margin-bottom:0;">' + esc(st.error) + '</div>';
+          } else {
+            var boxClass = st.eligible ? 'ai-status-green' : 'ai-status-red';
+            eligStatusHtml =
+              '<div class="ai-status-box ' + boxClass + '" style="margin-top:14px;padding:16px;">' +
+                '<div class="flex-between" style="margin-bottom:8px;">' +
+                  '<strong style="font-size:18px;">' + esc(st.headline) + '</strong>' +
+                  (st.eligible
+                    ? '<button type="button" class="btn btn-primary btn-sm" id="open-scheme-popup-btn">View Official Schemes Popup (' + st.schemes.length + ')</button>'
+                    : '') +
+                '</div>' +
+                '<div style="font-size:13px;font-weight:500;line-height:1.55;">' +
+                  '<div><strong>Marks Card Check:</strong> ' + esc(st.marksSummary) + '</div>' +
+                  '<div><strong>Income Certificate Check:</strong> ' + esc(st.incomeSummary) + '</div>' +
+                '</div>' +
+                (st.marksRead || st.incomeRead
+                  ? '<div class="ai-read-box" style="margin-top:10px;"><strong>AI Read:</strong> ' + esc((st.marksRead + ' | ' + st.incomeRead).slice(0, 220)) + '</div>'
+                  : '') +
+              '</div>';
+          }
+        }
+
+        var checkEligibilityCardHtml =
+          '<section class="card" style="margin-bottom:28px;border-color:var(--primary-border);border-width:2px;">' +
+            '<div class="flex-between" style="margin-bottom:12px;">' +
+              '<div>' +
+                '<h2 style="margin:0;font-size:20px;color:var(--primary);">Check Eligibility</h2>' +
+                '<p class="text-sm muted" style="margin:4px 0 0;">Upload your <strong>Marks Card</strong> and <strong>Income Certificate</strong>. AI verifies all subjects passed, Income &lt; ₹2.5 Lakhs, and Name matching <strong>' + esc(student.fullName) + '</strong>.</p>' +
+              '</div>' +
+              '<a href="#/checker" class="btn btn-secondary btn-sm">Manual Filter & All Schemes →</a>' +
+            '</div>' +
+            '<div id="dash-elig-uploaders" class="grid-2" style="gap:14px;margin-bottom:12px;"></div>' +
+            '<div class="grid-2" style="align-items:end;gap:14px;">' +
+              '<div class="form-group" style="margin-bottom:0;">' +
+                '<label class="form-label" for="dash-elig-state">Select State for Official Schemes</label>' +
+                '<select class="form-control" id="dash-elig-state">' + dashStateOptions + '</select>' +
+              '</div>' +
+              '<button type="button" class="btn btn-primary" id="dash-check-elig-btn" style="min-height:44px;" ' + (uiState.dashEligLoading ? 'disabled' : '') + '>' +
+                (uiState.dashEligLoading ? '⏳ Checking Eligibility with AI...' : '🤖 Check Eligibility') +
+              '</button>' +
+            '</div>' +
+            '<div id="dash-elig-result">' + eligStatusHtml + '</div>' +
+          '</section>';
+
+        // Live Schemes List on Dashboard (AI verified list if checked, otherwise profile-based matching schemes)
+        var dashSchemesToShow = [];
+        var dashSchemesHeading = 'Schemes List (' + selectedDashState + ')';
+        if (uiState.dashEligStatus && uiState.dashEligStatus.eligible && uiState.dashEligStatus.schemes && uiState.dashEligStatus.schemes.length) {
+          dashSchemesToShow = uiState.dashEligStatus.schemes;
+          dashSchemesHeading = 'Eligible Schemes List (' + dashSchemesToShow.length + ' Official Schemes)';
+        } else {
+          var profileEval = evaluateEligibility({
+            fullName: student.fullName,
+            age: Number(student.age || 20),
+            gender: student.gender || 'Female',
+            category: student.caste || 'General',
+            state: selectedDashState,
+            course: student.course || 'Undergraduate (UG)',
+            year: '1st Year',
+            percentage: student.marks !== '' && student.marks !== undefined ? Number(student.marks) : 70,
+            familyIncome: student.income !== '' && student.income !== undefined ? Number(student.income) : 200000,
+            disability: false,
+            girlStudent: (student.gender || 'Female') === 'Female'
+          }, schemes);
+          dashSchemesToShow = (profileEval.eligible && profileEval.eligible.length)
+            ? profileEval.eligible.map(function (x) { return x.scheme || x; })
+            : profileEval.stateSchemes;
+        }
+
+        var dashSchemesCardsHtml = dashSchemesToShow.slice(0, 12).map(function (raw) {
+          var s = adaptRealScheme(raw);
+          var amtDisplay = s.amountLabel || formatINR(s.amount);
+          var portalUrl = s.officialWebsite || 'https://scholarships.gov.in/';
+          return (
+            '<div style="padding:14px;border:1px solid var(--border);border-radius:var(--radius-sm);background:#fafbfc;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">' +
+              '<div style="flex:1;min-width:220px;">' +
+                '<div class="text-xs" style="color:var(--primary);font-weight:700;margin-bottom:2px;">' + esc(s.provider) + ' · ' + esc((s.states || ['All India']).join(', ')) + '</div>' +
+                '<div style="font-size:15px;font-weight:700;color:var(--ink);margin-bottom:4px;">' + esc(s.title) + '</div>' +
+                '<div class="meta-row"><span>Amount: <strong class="mono" style="color:var(--success);">' + esc(amtDisplay) + '</strong></span><span>·</span><span>Last Date: <strong>' + esc(formatDate(s.lastDate)) + '</strong></span></div>' +
+              '</div>' +
+              '<a href="' + esc(portalUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">Apply on Official Portal ↗</a>' +
+            '</div>'
+          );
+        }).join('');
+
+        var dashSchemesSectionHtml =
+          '<section class="card" style="margin-bottom:28px;">' +
+            '<div class="flex-between" style="margin-bottom:14px;">' +
+              '<div>' +
+                '<h2 style="margin:0;font-size:19px;">' + esc(dashSchemesHeading) + '</h2>' +
+                '<p class="text-xs muted" style="margin:3px 0 0;">Showing matching Central, State, and Private scholarships for ' + esc(selectedDashState) + '.</p>' +
+              '</div>' +
+              '<a href="#/scholarships" class="btn btn-secondary btn-sm">Browse All Schemes (' + schemes.length + ') →</a>' +
+            '</div>' +
+            '<div style="display:flex;flex-direction:column;gap:10px;">' + (dashSchemesCardsHtml || '<p class="muted text-sm">No matching schemes found for current filters.</p>') + '</div>' +
+          '</section>';
 
         var appsHtml = '';
         if (!apps.length) {
           appsHtml =
-            '<div class="card text-center" style="padding:40px;">' +
-              '<p style="margin:0;font-weight:700;font-size:16px;">No scholarship applications yet</p>' +
-              '<p class="muted text-sm" style="margin:8px auto 18px;max-width:440px;">Run the Eligibility Checker, attach your three documents, and apply to matching scholarships.</p>' +
-              '<a href="#/checker" class="btn btn-primary">Open Eligibility Checker</a>' +
+            '<div class="card text-center" style="padding:32px;">' +
+              '<p style="margin:0;font-weight:700;font-size:16px;">No saved scheme bookmarks yet</p>' +
+              '<p class="muted text-sm" style="margin:8px auto 14px;max-width:440px;">Check eligibility above or browse all official scholarships for ' + esc(student.state) + '.</p>' +
+              '<a href="#/checker" class="btn btn-primary">Open Scholarship Finder</a>' +
             '</div>';
         } else {
           apps.forEach(function (app) {
@@ -1439,10 +2556,19 @@
             var schTitle = app.scholarship ? app.scholarship.title : 'Scholarship Scheme';
             var schProvider = app.scholarship ? app.scholarship.provider : '';
             var schAmount = app.scholarship ? formatINR(app.scholarship.amount) : '—';
+            var portalUrl = (app.scholarship && app.scholarship.officialWebsite) ? app.scholarship.officialWebsite : 'https://scholarships.gov.in/';
 
             var rejHtml = (isRejected && app.rejectionReason)
-              ? '<div class="alert alert-warn" style="margin:12px 0 0;"><strong>Rejection Reason:</strong> ' + esc(app.rejectionReason) + '</div>'
+              ? '<div class="alert alert-warn" style="margin:12px 0 0;"><strong>Note:</strong> ' + esc(app.rejectionReason) + '</div>'
               : '';
+
+            var docBtns = '';
+            if (app.documents && app.documents.marksCard) {
+              docBtns += '<button type="button" class="btn btn-secondary btn-sm" data-dl-doc="' + esc(app.id) + '|marksCard">Marks Card (' + formatBytes(app.documents.marksCard.size) + ')</button>';
+            }
+            if (app.documents && app.documents.incomeCertificate) {
+              docBtns += '<button type="button" class="btn btn-secondary btn-sm" data-dl-doc="' + esc(app.id) + '|incomeCertificate">Income Cert (' + formatBytes(app.documents.incomeCertificate.size) + ')</button>';
+            }
 
             appsHtml +=
               '<article class="card" style="margin-bottom:16px;">' +
@@ -1450,36 +2576,30 @@
                   '<div>' +
                     '<div class="meta-row mono">' +
                       '<span>ID: ' + esc(app.id) + '</span><span>·</span>' +
-                      '<span>Applied ' + esc(formatDate(app.createdAt)) + '</span><span>·</span>' +
+                      '<span>Saved ' + esc(formatDate(app.createdAt)) + '</span><span>·</span>' +
                       '<span>' + esc(app.matchPercentage) + '% Match</span>' +
                     '</div>' +
                     '<h3 style="margin:6px 0 4px;font-size:18px;">' +
                       (app.scholarship ? '<a href="#/scheme/' + encodeURIComponent(app.scholarship._id) + '" style="color:inherit;">' + esc(schTitle) + '</a>' : esc(schTitle)) +
                     '</h3>' +
-                    '<div class="text-xs muted">' + esc(schProvider) + ' · Award: <strong class="mono" style="color:var(--ink);">' + esc(schAmount) + '</strong> · Aadhar: <span class="mono">' + esc(app.applicantSnapshot.maskedAadhar) + '</span></div>' +
+                    '<div class="text-xs muted">' + esc(schProvider) + ' · Award: <strong class="mono" style="color:var(--ink);">' + esc(schAmount) + '</strong></div>' +
                     '<div class="steps-bar">' +
-                      '<span class="step-item amber">1. Documents Pending</span>' +
+                      '<span class="step-item amber">1. Eligibility Checked</span>' +
                       '<span class="muted">→</span>' +
-                      '<span class="step-item ' + (isVerified ? 'blue' : '') + '">2. Documents Verified</span>' +
+                      '<span class="step-item ' + (isVerified ? 'blue' : '') + '">2. Official Portal</span>' +
                       '<span class="muted">→</span>' +
                       (isRejected
-                        ? '<span class="step-item dark">3. Rejected</span>'
-                        : '<span class="step-item ' + (isApproved ? 'green' : '') + '">3. Approved</span>') +
+                        ? '<span class="step-item dark">3. Needs Re-check</span>'
+                        : '<span class="step-item ' + (isApproved ? 'green' : '') + '">3. Portal Verification</span>') +
                     '</div>' +
                   '</div>' +
                   '<div class="flex-gap">' +
+                    '<a href="' + esc(portalUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">Apply on Official Portal ↗</a>' +
                     '<button type="button" class="btn btn-secondary btn-sm" data-pdf-app="' + esc(app.id) + '">Download Result PDF</button>' +
-                    (isRejected ? '<button type="button" class="btn btn-primary btn-sm" data-reupload-app="' + esc(app.id) + '">Re-upload Documents</button>' : '') +
                   '</div>' +
                 '</div>' +
                 rejHtml +
-                '<hr class="divider" style="margin:14px 0 10px;" />' +
-                '<div class="flex-gap text-xs">' +
-                  '<span class="muted">Submitted Files:</span>' +
-                  '<button type="button" class="btn btn-secondary btn-sm" data-dl-doc="' + esc(app.id) + '|marksCard">Marks Card (' + formatBytes(app.documents.marksCard.size) + ')</button>' +
-                  '<button type="button" class="btn btn-secondary btn-sm" data-dl-doc="' + esc(app.id) + '|incomeCertificate">Income Cert (' + formatBytes(app.documents.incomeCertificate.size) + ')</button>' +
-                  '<button type="button" class="btn btn-secondary btn-sm" data-dl-doc="' + esc(app.id) + '|aadharCard">Aadhar Card (' + formatBytes(app.documents.aadharCard.size) + ')</button>' +
-                '</div>' +
+                (docBtns ? '<hr class="divider" style="margin:14px 0 10px;" /><div class="flex-gap text-xs"><span class="muted">Checked Files:</span>' + docBtns + '</div>' : '') +
               '</article>';
           });
         }
@@ -1488,26 +2608,31 @@
           '<div class="container page-wrap">' +
             '<div class="page-header">' +
               '<div>' +
-                '<h1 class="page-title">Student Dashboard</h1>' +
-                '<p class="page-sub">Welcome back, ' + esc(student.fullName) + ' · ' + esc(student.email) + '</p>' +
+                '<h1 class="page-title">Welcome, ' + esc(student.fullName) + '!</h1>' +
+                '<p class="page-sub">' + esc(student.email) + ' · ' + esc(student.mobile) + ' · ' + esc(student.state) + '</p>' +
               '</div>' +
               '<div class="flex-gap">' +
-                '<a href="#/documents" class="btn btn-secondary">Document Vault (' + vaultCount + '/3)</a>' +
-                '<a href="#/checker" class="btn btn-primary">+ New Eligibility Check</a>' +
+                '<a href="#/documents" class="btn btn-secondary">Documents (' + vaultCount + '/2)</a>' +
+                '<a href="#/checker" class="btn btn-primary">Scholarship Finder</a>' +
+                '<button type="button" class="btn btn-secondary" id="dash-switch-btn">Switch Account</button>' +
                 '<button type="button" class="btn btn-danger" id="dash-logout-btn">Logout</button>' +
               '</div>' +
             '</div>' +
+            '<div role="note" class="alert alert-info" style="font-weight:600;margin-bottom:20px;">🔒 Final verification, Aadhaar OTP, and Bank Details will be handled securely by Official Government Portal. We do NOT collect them here.</div>' +
             bannerHtml +
+            profileFormCardHtml +
+            checkEligibilityCardHtml +
+            dashSchemesSectionHtml +
             '<div class="grid-5" style="margin-bottom:28px;">' +
-              '<div class="metric-card"><div class="metric-label">Total Applications</div><div class="metric-val">' + counts.total + '</div></div>' +
-              '<div class="metric-card"><div class="metric-label">Documents Pending</div><div class="metric-val" style="color:var(--warn);">' + counts.pending + '</div></div>' +
-              '<div class="metric-card"><div class="metric-label">Documents Verified</div><div class="metric-val" style="color:var(--primary);">' + counts.verified + '</div></div>' +
+              '<div class="metric-card"><div class="metric-label">Saved Schemes</div><div class="metric-val">' + counts.total + '</div></div>' +
+              '<div class="metric-card"><div class="metric-label">Pending Review</div><div class="metric-val" style="color:var(--warn);">' + counts.pending + '</div></div>' +
+              '<div class="metric-card"><div class="metric-label">Verified</div><div class="metric-val" style="color:var(--primary);">' + counts.verified + '</div></div>' +
               '<div class="metric-card"><div class="metric-label">Approved</div><div class="metric-val" style="color:var(--success);">' + counts.approved + '</div></div>' +
               '<div class="metric-card"><div class="metric-label">Rejected</div><div class="metric-val">' + counts.rejected + '</div></div>' +
             '</div>' +
             '<div class="flex-between" style="margin-bottom:14px;">' +
-              '<h2 style="margin:0;font-size:20px;">My Applications</h2>' +
-              '<a href="#/scholarships" class="text-xs" style="font-weight:600;">Browse All Scholarships →</a>' +
+              '<h2 style="margin:0;font-size:20px;">Saved Scholarship Schemes</h2>' +
+              '<a href="#/scholarships" class="text-xs" style="font-weight:600;">Browse All Official Scholarships →</a>' +
             '</div>' +
             appsHtml +
           '</div>'
@@ -1515,17 +2640,27 @@
       }
 
       function renderScholarships() {
-        var all = getScholarships().filter(function (s) { return s.isActive; });
+        var all = getScholarships().filter(function (s) { return s.isActive !== false; });
         var q = uiState.searchQuery.trim().toLowerCase();
         var cat = uiState.categoryFilter;
 
+        var groupTabs = ['All', 'Central', 'Private', 'State'].concat(CATEGORIES);
+
         var filtered = all.filter(function (s) {
-          var matchQ = !q || s.title.toLowerCase().indexOf(q) !== -1 || s.provider.toLowerCase().indexOf(q) !== -1 || s.description.toLowerCase().indexOf(q) !== -1;
-          var matchC = cat === 'All' || s.categories.indexOf('All') !== -1 || s.categories.some(function (c) { return c.toLowerCase() === cat.toLowerCase(); });
+          var matchQ = !q ||
+            s.title.toLowerCase().indexOf(q) !== -1 ||
+            s.provider.toLowerCase().indexOf(q) !== -1 ||
+            (s.categoryGroup || '').toLowerCase().indexOf(q) !== -1 ||
+            (s.states && s.states.join(', ').toLowerCase().indexOf(q) !== -1) ||
+            (s.description || '').toLowerCase().indexOf(q) !== -1;
+          var matchC = cat === 'All' ||
+            (s.categoryGroup && s.categoryGroup === cat) ||
+            s.categories.indexOf('All') !== -1 ||
+            s.categories.some(function (c) { return c.toLowerCase() === cat.toLowerCase(); });
           return matchQ && matchC;
         });
 
-        var catBtns = ['All'].concat(CATEGORIES).map(function (c) {
+        var catBtns = groupTabs.map(function (c) {
           return '<button type="button" class="seg-btn ' + (cat === c ? 'active' : '') + '" data-cat-filter="' + esc(c) + '">' + esc(c) + '</button>';
         }).join('');
 
@@ -1534,22 +2669,26 @@
           cards = '<div class="card text-center"><p style="margin:0;font-weight:600;">No matching scholarships found</p><p class="text-xs muted" style="margin:6px 0 0;">Try clearing your search or choosing another category.</p></div>';
         } else {
           cards = '<div class="grid-3">' + filtered.map(function (s) {
+            var amtDisplay = s.amountLabel || formatINR(s.amount);
+            var portalLink = s.officialWebsite
+              ? '<a href="' + esc(s.officialWebsite) + '" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">Apply on Official Portal ↗</a>'
+              : '<a href="#/checker/' + encodeURIComponent(s._id) + '" class="btn btn-primary btn-sm">Check Eligibility →</a>';
             return (
               '<article class="card" style="display:flex;flex-direction:column;justify-content:space-between;">' +
                 '<div>' +
-                  '<div class="meta-row" style="margin-bottom:8px;"><span>' + esc(s.provider) + '</span><span>·</span><span>' + esc(s.states.join(', ')) + '</span></div>' +
+                  '<div class="meta-row" style="margin-bottom:8px;"><strong>' + esc(s.provider) + '</strong>' + (s.categoryGroup ? '<span>·</span><span>' + esc(s.categoryGroup) + '</span>' : '') + '<span>·</span><span>' + esc(s.states.join(', ')) + '</span></div>' +
                   '<h3 style="margin:0;font-size:16px;"><a href="#/scheme/' + encodeURIComponent(s._id) + '" style="color:inherit;">' + esc(s.title) + '</a></h3>' +
                   '<p class="text-sm muted" style="margin:10px 0 0;">' + esc(s.description) + '</p>' +
                 '</div>' +
                 '<div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);">' +
                   '<div class="flex-between" style="margin-bottom:8px;">' +
-                    '<div><span class="text-xs muted" style="display:block;">Annual Award</span><strong class="mono">' + formatINR(s.amount) + '</strong></div>' +
-                    '<div style="text-align:right;"><span class="text-xs muted" style="display:block;">Deadline</span><span class="mono text-xs">' + formatDate(s.lastDate) + '</span></div>' +
+                    '<div><span class="text-xs muted" style="display:block;">Award</span><strong class="mono" style="font-size:13px;">' + esc(amtDisplay) + '</strong></div>' +
+                    '<div style="text-align:right;"><span class="text-xs muted" style="display:block;">Last Date</span><span class="text-xs">' + esc(formatDate(s.lastDate)) + '</span></div>' +
                   '</div>' +
                   '<div class="meta-row tabular" style="margin-bottom:12px;"><span>Min ' + s.minPercentage + '%</span><span>·</span><span>Income ≤ ' + formatINR(s.maxIncome) + '</span><span>·</span><span>' + esc(s.categories.join('/')) + '</span></div>' +
                   '<div class="flex-between">' +
-                    '<a href="#/scheme/' + encodeURIComponent(s._id) + '" class="text-xs" style="font-weight:600;">View Details</a>' +
-                    '<a href="#/checker/' + encodeURIComponent(s._id) + '" class="text-xs" style="font-weight:600;color:var(--ink);">Check Eligibility →</a>' +
+                    '<a href="#/scheme/' + encodeURIComponent(s._id) + '" class="text-xs" style="font-weight:600;">Details & Docs</a>' +
+                    portalLink +
                   '</div>' +
                 '</div>' +
               '</article>'
@@ -1560,8 +2699,8 @@
         return (
           '<div class="container page-wrap">' +
             '<div class="page-header">' +
-              '<div><h1 class="page-title">Active Scholarship Schemes</h1><p class="page-sub">Inspect eligibility rules or check your exact match across all central and state schemes.</p></div>' +
-              '<input type="search" class="form-control" id="scheme-search" value="' + esc(uiState.searchQuery) + '" placeholder="Search scheme or provider..." style="max-width:300px;" />' +
+              '<div><h1 class="page-title">All-India Scholarship Directory (' + all.length + ' Real Schemes)</h1><p class="page-sub">Central Government (15), Private Foundations (10), and State Portal schemes across India (Karnataka, Maharashtra, Tamil Nadu, UP, Delhi, Kerala, AP, Telangana, WB, Gujarat, Rajasthan, MP).</p></div>' +
+              '<input type="search" class="form-control" id="scheme-search" value="' + esc(uiState.searchQuery) + '" placeholder="Search scheme, state, or portal..." style="max-width:300px;" />' +
             '</div>' +
             '<div class="seg-bar">' + catBtns + '</div>' +
             cards +
@@ -1574,32 +2713,37 @@
         if (!scheme) {
           return '<div class="container page-wrap"><div class="card text-center"><h2>Scholarship not found</h2><a href="#/scholarships" class="btn btn-primary">Back to Scholarships</a></div></div>';
         }
+        var amtDisplay = scheme.amountLabel || formatINR(scheme.amount);
+        var docsList = (scheme.documentsRequired && scheme.documentsRequired.length)
+          ? '<ul style="margin:8px 0 20px;padding-left:20px;font-size:14px;color:var(--ink-muted);">' + scheme.documentsRequired.map(function (d) { return '<li>' + esc(d) + '</li>'; }).join('') + '</ul>'
+          : '';
         return (
           '<div class="container page-wrap" style="max-width:920px;">' +
             '<div style="margin-bottom:16px;"><a href="#/scholarships" class="text-sm" style="font-weight:600;">← Back to Scholarships</a></div>' +
             '<div class="card">' +
-              '<div class="meta-row" style="margin-bottom:8px;"><span>' + esc(scheme.provider) + '</span><span>·</span><span>' + esc(scheme.states.join(', ')) + '</span></div>' +
+              '<div class="meta-row" style="margin-bottom:8px;"><strong>' + esc(scheme.provider) + '</strong>' + (scheme.categoryGroup ? '<span>·</span><span>' + esc(scheme.categoryGroup) + '</span>' : '') + '<span>·</span><span>' + esc(scheme.states.join(', ')) + '</span></div>' +
               '<h1 class="page-title" style="font-size:26px;">' + esc(scheme.title) + '</h1>' +
               '<p class="muted" style="margin:12px 0 20px;">' + esc(scheme.description) + '</p>' +
               '<div class="grid-3" style="margin-bottom:22px;">' +
-                '<div class="metric-card"><div class="metric-label">Annual Award</div><div class="metric-val" style="font-size:20px;">' + formatINR(scheme.amount) + '</div></div>' +
-                '<div class="metric-card"><div class="metric-label">Application Deadline</div><div class="metric-val" style="font-size:20px;">' + formatDate(scheme.lastDate) + '</div></div>' +
-                '<div class="metric-card"><div class="metric-label">Minimum Marks</div><div class="metric-val" style="font-size:20px;">' + scheme.minPercentage + '%</div></div>' +
+                '<div class="metric-card"><div class="metric-label">Award Amount</div><div class="metric-val" style="font-size:18px;">' + esc(amtDisplay) + '</div></div>' +
+                '<div class="metric-card"><div class="metric-label">Last Date</div><div class="metric-val" style="font-size:18px;">' + esc(formatDate(scheme.lastDate)) + '</div></div>' +
+                '<div class="metric-card"><div class="metric-label">Minimum Marks</div><div class="metric-val" style="font-size:18px;">' + scheme.minPercentage + '%</div></div>' +
               '</div>' +
-              '<h2 style="font-size:17px;margin:0 0 12px;">7-Point Eligibility Criteria</h2>' +
+              '<h2 style="font-size:17px;margin:0 0 12px;">Eligibility Criteria</h2>' +
               '<div class="table-wrap" style="margin-bottom:22px;"><table><tbody>' +
-                '<tr><th style="width:210px;">Eligible Categories</th><td>' + esc(scheme.categories.join(', ')) + '</td></tr>' +
+                '<tr><th style="width:210px;">Eligible Castes / Categories</th><td>' + esc(scheme.categories.join(', ')) + '</td></tr>' +
                 '<tr><th>Maximum Family Income</th><td class="mono">' + formatINR(scheme.maxIncome) + ' per annum</td></tr>' +
-                '<tr><th>Minimum Percentage</th><td class="mono">' + scheme.minPercentage + '%</td></tr>' +
+                '<tr><th>Minimum Marks</th><td class="mono">' + scheme.minPercentage + '%</td></tr>' +
                 '<tr><th>Eligible Courses</th><td>' + esc(scheme.courses.join(', ')) + '</td></tr>' +
                 '<tr><th>Gender Requirement</th><td>' + esc(scheme.gender === 'Female' ? 'Female / Girl Students Only' : scheme.gender) + '</td></tr>' +
-                '<tr><th>Domicile State</th><td>' + esc(scheme.states.join(', ')) + '</td></tr>' +
+                '<tr><th>Domicile</th><td>' + esc(scheme.states.join(', ')) + '</td></tr>' +
                 '<tr><th>Disability Requirement</th><td>' + (scheme.disabilityRequired ? 'Certified Disability Required' : 'Open to All') + '</td></tr>' +
               '</tbody></table></div>' +
+              (docsList ? '<h2 style="font-size:17px;margin:0 0 6px;">Documents Required</h2>' + docsList : '') +
               '<div class="flex-gap">' +
-                '<a href="#/checker/' + encodeURIComponent(scheme._id) + '" class="btn btn-primary">Check Eligibility for This Scheme</a>' +
+                (scheme.officialWebsite ? '<a href="' + esc(scheme.officialWebsite) + '" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Apply on Official Portal ↗</a>' : '') +
+                '<a href="#/checker/' + encodeURIComponent(scheme._id) + '" class="btn btn-soft">Check Eligibility for This Scheme</a>' +
                 '<a href="#/documents" class="btn btn-secondary">Prepare Documents</a>' +
-                '<a href="#/dashboard" class="btn btn-secondary">Go to Dashboard</a>' +
               '</div>' +
             '</div>' +
           '</div>'
@@ -1608,18 +2752,15 @@
 
       function renderDocuments() {
         var student = getStudentSession();
-        var vault = getVault(student.id) || { aadharMasked: '', confirmedGenuine: false, marksCard: null, incomeCertificate: null, aadharCard: null };
+        var vault = getVault(student.id, student.email) || { confirmedGenuine: false, marksCard: null, incomeCertificate: null };
         var msgHtml = uiState.vaultMessage ? '<div class="alert alert-success">' + esc(uiState.vaultMessage) + '</div>' : '';
         var errHtml = uiState.vaultError ? '<div class="alert alert-warn">' + esc(uiState.vaultError) + '</div>' : '';
 
-        function docBox(key, title) {
+        function docCard(key, title) {
           var existing = vault[key];
-          var pending = uiState.vaultFiles[key];
-          var statusText = pending
-            ? 'Selected: ' + esc(pending.name) + ' (' + formatBytes(pending.size) + ')'
-            : existing
-              ? 'Saved: ' + esc(existing.originalName) + ' (' + formatBytes(existing.size) + ')'
-              : 'No file uploaded yet';
+          var statusText = existing
+            ? 'Saved: ' + esc(existing.originalName) + ' (' + formatBytes(existing.size) + ')'
+            : 'No file uploaded yet';
           return (
             '<div class="card" style="padding:18px;">' +
               '<div class="flex-between" style="margin-bottom:10px;">' +
@@ -1627,7 +2768,7 @@
                 (existing ? '<button type="button" class="btn btn-secondary btn-sm" data-vault-dl="' + key + '">Download Saved</button>' : '') +
               '</div>' +
               '<p class="text-xs muted" style="margin:0 0 10px;">' + statusText + '</p>' +
-              '<input type="file" accept=".pdf,.jpg,.jpeg,.png" data-vault-file="' + key + '" class="text-xs" />' +
+              '<div id="vault-slot-' + key + '"></div>' +
             '</div>'
           );
         }
@@ -1635,20 +2776,15 @@
         return (
           '<div class="container page-wrap" style="max-width:860px;">' +
             '<div class="page-header">' +
-              '<div><h1 class="page-title">Document Upload Vault</h1><p class="page-sub">Upload Marks Card, Income Certificate, and Aadhar Card (PDF, JPG, or PNG, max 5 MB each).</p></div>' +
-              '<a href="#/checker" class="btn btn-primary">Use in Eligibility Checker →</a>' +
+              '<div><h1 class="page-title">Eligibility Documents</h1><p class="page-sub">Upload Marks Card and Income Certificate (PDF, JPG, or PNG, max 5 MB each) for AI eligibility checks.</p></div>' +
+              '<a href="#/dashboard" class="btn btn-primary">Check Eligibility on Dashboard →</a>' +
             '</div>' +
+            '<div class="alert alert-info" style="font-weight:600;">🔒 Final verification, Aadhaar OTP, and Bank Details will be handled securely by Official Government Portal. We do NOT collect them here.</div>' +
             msgHtml + errHtml +
             '<form id="vault-form" class="stack">' +
-              docBox('marksCard', '1. Marks Card (Compulsory)') +
-              docBox('incomeCertificate', '2. Income Certificate (Compulsory)') +
-              docBox('aadharCard', '3. Aadhar Card (Compulsory)') +
+              docCard('marksCard', '1. Marks Card') +
+              docCard('incomeCertificate', '2. Income Certificate') +
               '<div class="card" style="padding:18px;">' +
-                '<div class="form-group">' +
-                  '<label class="form-label" for="vault-aadhar">Aadhar Number (12 digits — stored masked)</label>' +
-                  '<input class="form-control mono" id="vault-aadhar" maxlength="12" placeholder="' + esc(vault.aadharMasked || 'Enter 12-digit Aadhar number') + '" />' +
-                  (vault.aadharMasked ? '<div class="text-xs muted" style="margin-top:6px;">Current masked ID: <strong class="mono">' + esc(vault.aadharMasked) + '</strong></div>' : '') +
-                '</div>' +
                 '<label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;">' +
                   '<input type="checkbox" id="vault-confirm" ' + (vault.confirmedGenuine ? 'checked' : '') + ' />' +
                   '<span>I confirm documents are genuine</span>' +
@@ -1656,128 +2792,195 @@
               '</div>' +
               '<div class="flex-between">' +
                 '<a href="#/dashboard" class="btn btn-secondary">Back to Dashboard</a>' +
-                '<button type="submit" class="btn btn-primary">Save Document Vault</button>' +
+                '<button type="submit" class="btn btn-primary">Save Documents</button>' +
               '</div>' +
             '</form>' +
           '</div>'
         );
       }
 
+      function renderStateSchemeCard(s, targetSchemeId) {
+        var amtDisplay = s.amountLabel || formatINR(s.amount);
+        var stateLabel = (s.states && s.states.length) ? s.states.join(', ') : 'All India';
+        var docsReq = s.documentsRequired && s.documentsRequired.length
+          ? '<div class="text-xs muted" style="margin-top:8px;"><strong>Required Documents:</strong> ' + esc(s.documentsRequired.join(', ')) + '</div>'
+          : '';
+        return (
+          '<div class="card" style="margin-bottom:14px;' + (targetSchemeId === s._id ? 'border-color:var(--primary);border-width:2px;' : '') + '">' +
+            '<div class="flex-between" style="align-items:flex-start;gap:14px;">' +
+              '<div style="flex:1;min-width:240px;">' +
+                '<div class="flex-gap" style="margin-bottom:8px;">' +
+                  '<span style="display:inline-block;padding:3px 8px;border-radius:4px;background:var(--primary-soft);color:var(--primary);font-size:12px;font-weight:600;">' + esc(s.provider) + '</span>' +
+                  '<span style="display:inline-block;padding:3px 8px;border-radius:4px;background:#f3f4f6;color:var(--ink);font-size:12px;font-weight:600;">' + esc(stateLabel) + '</span>' +
+                  (s.categoryGroup ? '<span class="text-xs muted">' + esc(s.categoryGroup) + '</span>' : '') +
+                '</div>' +
+                '<h3 style="margin:4px 0 6px;font-size:17px;"><a href="#/scheme/' + encodeURIComponent(s._id) + '" style="color:inherit;">' + esc(s.title) + '</a></h3>' +
+                '<p class="text-sm muted" style="margin:0 0 8px;">' + esc(s.description || '') + '</p>' +
+                '<div class="meta-row"><strong class="mono">' + esc(amtDisplay) + '</strong><span>·</span><span>Min ' + s.minPercentage + '%</span><span>·</span><span>Income ≤ ' + formatINR(s.maxIncome) + '</span><span>·</span><span>' + esc((s.categories || ['All']).join('/')) + '</span></div>' +
+                docsReq +
+              '</div>' +
+              '<div class="stack" style="gap:8px;min-width:190px;">' +
+                '<a href="' + esc(s.officialWebsite || 'https://scholarships.gov.in/') + '" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="text-align:center;">Apply on Official Portal ↗</a>' +
+                '<a href="#/scheme/' + encodeURIComponent(s._id) + '" class="btn btn-secondary btn-sm" style="text-align:center;">View Full Eligibility</a>' +
+              '</div>' +
+            '</div>' +
+          '</div>'
+        );
+      }
+
+      function buildCheckerResultsHtml(allSchemes, selectedState, checkerResult, targetSchemeId) {
+        var stateData = getStateFilteredSchemes(allSchemes, selectedState);
+        var stateList = stateData.matching;
+        var stateSpecificCount = stateData.stateSpecificCount;
+        var fallbackNotice = stateSpecificCount === 0
+          ? '<div class="alert alert-info" style="margin-bottom:16px;">State-specific schemes for <strong>' + esc(selectedState) + '</strong> will be added soon, here are Central schemes you can apply for now.</div>'
+          : '';
+
+        if (!checkerResult) {
+          var stateCards = stateList.map(function (s) { return renderStateSchemeCard(s, targetSchemeId); }).join('');
+          return (
+            '<div style="margin-top:32px;" id="checker-results">' +
+              '<div class="alert alert-success flex-between" style="margin-bottom:14px;">' +
+                '<strong style="font-size:16px;">Showing ' + stateList.length + ' schemes for ' + esc(selectedState) + '</strong>' +
+                '<span class="text-xs">Central (All India) + Private + ' + esc(selectedState) + ' State schemes</span>' +
+              '</div>' +
+              fallbackNotice +
+              stateCards +
+            '</div>'
+          );
+        }
+
+        var res = checkerResult;
+        var stateCount = res.stateCount || stateList.length;
+        var resSpecificCount = typeof res.stateSpecificCount === 'number' ? res.stateSpecificCount : stateSpecificCount;
+        var resFallbackNotice = resSpecificCount === 0
+          ? '<div class="alert alert-info" style="margin-bottom:16px;">State-specific schemes for <strong>' + esc(selectedState) + '</strong> will be added soon, here are Central schemes you can apply for now.</div>'
+          : '';
+
+        var eligCards = '';
+        if (res.eligible && res.eligible.length > 0) {
+          eligCards = res.eligible.map(function (e) {
+            var amtDisplay = e.amountLabel || formatINR(e.amount);
+            var docsReq = e.documentsRequired && e.documentsRequired.length
+              ? '<div class="text-xs muted" style="margin-top:8px;"><strong>Required Documents:</strong> ' + esc(e.documentsRequired.join(', ')) + '</div>'
+              : '';
+            return (
+              '<div class="card" style="margin-bottom:14px;' + (targetSchemeId === e.scholarshipId ? 'border-color:var(--primary);border-width:2px;' : '') + '">' +
+                '<div class="flex-between" style="align-items:flex-start;gap:14px;">' +
+                  '<div style="flex:1;min-width:240px;">' +
+                    '<div class="flex-gap" style="margin-bottom:8px;">' +
+                      '<span style="display:inline-block;padding:3px 10px;border-radius:4px;background:var(--success-soft);border:1px solid var(--success-border);color:var(--success);font-size:12px;font-weight:700;">You are Eligible ✅</span>' +
+                      '<span style="display:inline-block;padding:3px 8px;border-radius:4px;background:var(--primary-soft);color:var(--primary);font-size:12px;font-weight:600;">' + esc(e.provider) + '</span>' +
+                      (e.categoryGroup ? '<span class="text-xs muted">' + esc(e.categoryGroup) + '</span>' : '') +
+                    '</div>' +
+                    '<h3 style="margin:4px 0 6px;font-size:17px;"><a href="#/scheme/' + encodeURIComponent(e.scholarshipId) + '" style="color:inherit;">' + esc(e.title) + '</a></h3>' +
+                    '<div class="meta-row" style="margin-bottom:8px;"><strong class="mono">' + esc(amtDisplay) + '</strong><span>·</span><span>States: ' + esc(e.domicile || 'All India') + '</span><span>·</span><span>Last Date: ' + esc(formatDate(e.lastDate)) + '</span></div>' +
+                    '<ul style="margin:0;padding-left:18px;font-size:13px;color:var(--ink-muted);">' +
+                      e.whyEligible.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') +
+                    '</ul>' +
+                    docsReq +
+                  '</div>' +
+                  '<div class="stack" style="gap:8px;min-width:190px;">' +
+                    '<a href="' + esc(e.officialWebsite || 'https://scholarships.gov.in/') + '" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="text-align:center;">Apply on Official Portal ↗</a>' +
+                    '<button type="button" class="btn btn-secondary btn-sm" data-apply-scheme="' + esc(e.scholarshipId) + '">Save to My Applications</button>' +
+                  '</div>' +
+                '</div>' +
+              '</div>'
+            );
+          }).join('');
+        } else {
+          var fallbackPool = (res.stateSchemes && res.stateSchemes.length) ? res.stateSchemes : stateList;
+          eligCards =
+            '<div class="alert alert-warn" style="margin-bottom:14px;">No scheme matched every strict income/marks/caste filter — showing all ' + fallbackPool.length + ' Central, Private & State schemes available in <strong>' + esc(selectedState) + '</strong> below so you can review options.</div>' +
+            fallbackPool.map(function (s) { return renderStateSchemeCard(s, targetSchemeId); }).join('');
+        }
+
+        return (
+          '<div style="margin-top:32px;" id="checker-results">' +
+            '<div class="alert alert-success flex-between" style="margin-bottom:16px;">' +
+              '<strong style="font-size:16px;">Showing ' + stateCount + ' schemes for ' + esc(selectedState) + ' — ' + res.eligible.length + ' eligible for you</strong>' +
+              '<span class="text-xs">Central + Private + ' + esc(selectedState) + ' State</span>' +
+            '</div>' +
+            resFallbackNotice +
+            eligCards +
+          '</div>'
+        );
+      }
+
       function renderChecker(targetSchemeId) {
         var student = getStudentSession();
-        var vault = getVault(student.id);
-        var targetScheme = targetSchemeId ? getScholarships().filter(function (s) { return s._id === targetSchemeId; })[0] : null;
+        var vault = getVault(student.id, student.email);
+        var allSchemes = getScholarships();
+        var targetScheme = targetSchemeId ? allSchemes.filter(function (s) { return s._id === targetSchemeId; })[0] : null;
         var errHtml = uiState.checkerError ? '<div class="alert alert-warn">' + esc(uiState.checkerError) + '</div>' : '';
 
+        var ci = uiState.checkerInputs;
+        var statesList = getIndianStates();
+        if (statesList.indexOf(ci.state) === -1) {
+          ci.state = statesList[0] || 'Karnataka';
+        }
         var targetBanner = targetScheme
           ? '<div class="alert alert-info flex-between"><span>Checking eligibility for: <strong>' + esc(targetScheme.title) + '</strong></span><a href="#/scheme/' + encodeURIComponent(targetScheme._id) + '" style="font-weight:600;">View Scheme Rules</a></div>'
           : '';
 
-        var catOpts = CATEGORIES.map(function (c) { return '<option value="' + esc(c) + '"' + (c === 'EWS' ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('');
-        var stateOpts = INDIAN_STATES.map(function (s) { return '<option value="' + esc(s) + '"' + (s === 'Maharashtra' ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('');
-        var courseOpts = COURSES.map(function (c) { return '<option value="' + esc(c) + '"' + (c === 'Engineering / B.Tech' ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('');
-        var yearOpts = ACADEMIC_YEARS.map(function (y) { return '<option value="' + esc(y) + '"' + (y === '3rd Year' ? ' selected' : '') + '>' + esc(y) + '</option>'; }).join('');
+        var genderOpts = ['Male', 'Female', 'Other'].map(function (g) { return '<option value="' + esc(g) + '"' + (ci.gender === g ? ' selected' : '') + '>' + esc(g) + '</option>'; }).join('');
+        var catOpts = CATEGORIES.map(function (c) { return '<option value="' + esc(c) + '"' + (ci.category === c ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('');
+        var stateOpts = statesList.map(function (s) { return '<option value="' + esc(s) + '"' + (ci.state === s ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('');
+        var courseOpts = COURSES.map(function (c) { return '<option value="' + esc(c) + '"' + (ci.course === c ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('');
+        var yearOpts = ACADEMIC_YEARS.map(function (y) { return '<option value="' + esc(y) + '"' + (ci.year === y ? ' selected' : '') + '>' + esc(y) + '</option>'; }).join('');
 
         var docHint = function (key, label) {
-          var pending = uiState.checkerFiles[key];
           var saved = vault && vault[key];
-          var txt = pending ? 'Selected: ' + pending.name : saved ? 'Vault ready: ' + saved.originalName : 'Required (PDF/JPG/PNG ≤ 5 MB)';
+          var txt = saved ? 'Vault ready: ' + saved.originalName : 'Optional for quick check (PDF/JPG/PNG ≤ 5 MB)';
           return (
             '<div class="form-group">' +
-              '<label class="form-label">' + label + '</label>' +
-              '<div class="text-xs muted" style="margin-bottom:6px;">' + esc(txt) + '</div>' +
-              '<input type="file" accept=".pdf,.jpg,.jpeg,.png" data-chk-file="' + key + '" class="text-xs" />' +
+              '<div class="text-xs muted" style="margin-bottom:6px;">' + esc(label + ' — ' + txt) + '</div>' +
+              '<div id="checker-slot-' + key + '"></div>' +
             '</div>'
           );
         };
 
-        var resultsHtml = '';
-        if (uiState.checkerResult) {
-          var res = uiState.checkerResult;
-          var eligCards = !res.eligible.length
-            ? '<div class="card"><p class="muted text-sm" style="margin:0;">No schemes matched every criterion for these inputs.</p></div>'
-            : res.eligible.map(function (e) {
-                return (
-                  '<div class="card" style="margin-bottom:14px;' + (targetSchemeId === e.scholarshipId ? 'border-color:var(--primary);border-width:2px;' : '') + '">' +
-                    '<div class="flex-between" style="align-items:flex-start;">' +
-                      '<div>' +
-                        '<div class="meta-row"><strong style="color:var(--success);">' + e.matchPercentage + '% Match</strong><span>·</span><span>' + esc(e.provider) + '</span><span>·</span><strong class="mono">' + formatINR(e.amount) + '</strong><span>·</span><span class="mono">Deadline ' + formatDate(e.lastDate) + '</span></div>' +
-                        '<h3 style="margin:6px 0 8px;font-size:17px;"><a href="#/scheme/' + encodeURIComponent(e.scholarshipId) + '" style="color:inherit;">' + esc(e.title) + '</a></h3>' +
-                        '<ul style="margin:0;padding-left:18px;font-size:13px;color:var(--ink-muted);">' +
-                          e.whyEligible.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') +
-                        '</ul>' +
-                      '</div>' +
-                      '<button type="button" class="btn btn-primary" data-apply-scheme="' + esc(e.scholarshipId) + '">Apply Now</button>' +
-                    '</div>' +
-                  '</div>'
-                );
-              }).join('');
-
-          var notEligCards = res.notEligible.map(function (n) {
-            return (
-              '<div class="card" style="margin-bottom:12px;background:#fbfdff;">' +
-                '<div class="flex-between"><h4 style="margin:0;font-size:15px;">' + esc(n.title) + '</h4><span class="mono text-xs muted">' + formatINR(n.amount) + '</span></div>' +
-                '<ul style="margin:8px 0 0;padding-left:18px;font-size:12px;color:var(--warn);">' +
-                  n.reasons.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') +
-                '</ul>' +
-              '</div>'
-            );
-          }).join('');
-
-          resultsHtml =
-            '<div style="margin-top:32px;" id="checker-results">' +
-              '<h2 style="font-size:20px;margin:0 0 12px;color:var(--success);">Eligible Scholarships (' + res.eligible.length + ')</h2>' +
-              eligCards +
-              '<h2 style="font-size:18px;margin:26px 0 12px;">Not Eligible Schemes (' + res.notEligible.length + ')</h2>' +
-              notEligCards +
-            '</div>';
-        }
+        var resultsHtml = buildCheckerResultsHtml(allSchemes, ci.state, uiState.checkerResult, targetSchemeId);
 
         return (
           '<div class="container page-wrap" style="max-width:980px;">' +
             '<div class="page-header">' +
-              '<div><h1 class="page-title">Scholarship Eligibility Checker</h1><p class="page-sub">Enter your academic and income details and confirm all 3 compulsory documents.</p></div>' +
-              '<a href="#/documents" class="btn btn-secondary">Manage Document Vault</a>' +
+              '<div><h1 class="page-title">All-India Scholarship Eligibility Checker</h1><p class="page-sub">Select your State (all 28 States + 8 UTs) to view Central, Private & State schemes instantly, or filter all ' + allSchemes.length + ' schemes by Caste, Income, Marks, Gender, and Course.</p></div>' +
+              '<a href="#/scholarships" class="btn btn-secondary">Browse All ' + allSchemes.length + ' Schemes</a>' +
             '</div>' +
             targetBanner + errHtml +
             '<form id="checker-form" class="card">' +
               '<div class="grid-3">' +
                 '<div class="form-group"><label class="form-label" for="chk-name">Full Name</label><input class="form-control" id="chk-name" value="' + esc(student.fullName) + '" required /></div>' +
-                '<div class="form-group"><label class="form-label" for="chk-age">Age</label><input class="form-control mono" id="chk-age" type="number" min="10" max="60" value="21" required /></div>' +
-                '<div class="form-group"><label class="form-label" for="chk-gender">Gender</label><select class="form-control" id="chk-gender"><option>Male</option><option>Female</option><option>Other</option></select></div>' +
-                '<div class="form-group"><label class="form-label" for="chk-category">Category</label><select class="form-control" id="chk-category">' + catOpts + '</select></div>' +
-                '<div class="form-group"><label class="form-label" for="chk-state">Domicile State</label><select class="form-control" id="chk-state">' + stateOpts + '</select></div>' +
+                '<div class="form-group"><label class="form-label" for="chk-age">Age</label><input class="form-control mono" id="chk-age" type="number" min="10" max="60" value="' + esc(student.age || 20) + '" required /></div>' +
+                '<div class="form-group"><label class="form-label" for="chk-gender">Gender</label><select class="form-control" id="chk-gender">' + genderOpts + '</select></div>' +
+                '<div class="form-group"><label class="form-label" for="chk-category">Caste / Category</label><select class="form-control" id="chk-category">' + catOpts + '</select></div>' +
+                '<div class="form-group"><label class="form-label" for="chk-state">Select Your State</label><select class="form-control" id="chk-state">' + stateOpts + '</select></div>' +
                 '<div class="form-group"><label class="form-label" for="chk-course">Course</label><select class="form-control" id="chk-course">' + courseOpts + '</select></div>' +
                 '<div class="form-group"><label class="form-label" for="chk-year">Academic Year</label><select class="form-control" id="chk-year">' + yearOpts + '</select></div>' +
-                '<div class="form-group"><label class="form-label" for="chk-pct">Latest Marks (%)</label><input class="form-control mono" id="chk-pct" type="number" step="0.1" min="0" max="100" value="85" required /></div>' +
-                '<div class="form-group"><label class="form-label" for="chk-income">Annual Family Income (₹)</label><input class="form-control mono" id="chk-income" type="number" min="0" value="240000" required /></div>' +
+                '<div class="form-group"><label class="form-label" for="chk-pct">Latest Marks (%)</label><input class="form-control mono" id="chk-pct" type="number" step="0.1" min="0" max="100" value="' + esc(ci.percentage) + '" required /></div>' +
+                '<div class="form-group"><label class="form-label" for="chk-income">Annual Family Income (₹)</label><input class="form-control mono" id="chk-income" type="number" min="0" value="' + esc(ci.familyIncome) + '" required /></div>' +
               '</div>' +
               '<div class="flex-gap" style="margin:6px 0 18px;font-size:13px;">' +
-                '<label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="chk-disability" /> Person with Disability (PwD)</label>' +
-                '<label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="chk-girl" /> Girl Student Scheme Track</label>' +
+                '<label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="chk-disability" ' + (ci.disability ? 'checked' : '') + ' /> Person with Disability (PwD)</label>' +
+                '<label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="chk-girl" ' + (ci.girlStudent ? 'checked' : '') + ' /> Girl Student Scheme Track</label>' +
               '</div>' +
               '<hr class="divider" />' +
-              '<h3 style="margin:0 0 14px;font-size:16px;">Compulsory Documents & Aadhar Privacy</h3>' +
-              '<div class="grid-3">' +
+              '<h3 style="margin:0 0 14px;font-size:16px;">Upload Eligibility Documents (Marks Card + Income Certificate)</h3>' +
+              '<div class="grid-2">' +
                 docHint('marksCard', '1. Marks Card') +
                 docHint('incomeCertificate', '2. Income Certificate') +
-                docHint('aadharCard', '3. Aadhar Card') +
               '</div>' +
-              '<div class="grid-2" style="align-items:end;">' +
-                '<div class="form-group">' +
-                  '<label class="form-label" for="chk-aadhar">Aadhar Number (12 digits or saved masked)</label>' +
-                  '<input class="form-control mono" id="chk-aadhar" maxlength="14" value="' + esc(vault && vault.aadharMasked ? vault.aadharMasked : '') + '" placeholder="123456789012" required />' +
-                '</div>' +
-                '<div class="form-group">' +
-                  '<label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;">' +
-                    '<input type="checkbox" id="chk-confirm" ' + (vault && vault.confirmedGenuine ? 'checked' : '') + ' />' +
-                    '<span>I confirm documents are genuine</span>' +
-                  '</label>' +
-                '</div>' +
+              '<div class="form-group">' +
+                '<label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;">' +
+                  '<input type="checkbox" id="chk-confirm" ' + (vault && vault.confirmedGenuine ? 'checked' : '') + ' />' +
+                  '<span>I confirm entered details & documents are genuine</span>' +
+                '</label>' +
               '</div>' +
+              '<div class="alert alert-info" style="font-size:12px;margin-bottom:14px;">🔒 Final verification, Aadhaar OTP, and Bank Details will be handled securely by Official Government Portal. We do NOT collect them here.</div>' +
               '<button type="submit" class="btn btn-primary">Check Eligible Scholarships</button>' +
             '</form>' +
-            resultsHtml +
+            '<div id="checker-results-container">' + resultsHtml + '</div>' +
           '</div>'
         );
       }
@@ -1832,21 +3035,20 @@
         var apps = readJson(KEYS.applications, []).map(function (a) {
           return Object.assign({}, a, { scholarship: schemeMap[a.scholarshipId] || a.scholarship });
         });
-        var users = readJson(KEYS.users, []);
+        var users = getAllUsers();
 
         var tabHtml = '';
         if (uiState.adminTab === 'applications') {
           var rows = apps.map(function (a) {
             return (
               '<tr>' +
-                '<td><strong>' + esc(a.applicantSnapshot.fullName) + '</strong><div class="text-xs muted">' + esc(a.studentEmail) + '</div><div class="text-xs mono muted">Aadhar: ' + esc(a.applicantSnapshot.maskedAadhar) + '</div></td>' +
+                '<td><strong>' + esc(a.applicantSnapshot.fullName) + '</strong><div class="text-xs muted">' + esc(a.studentEmail) + '</div></td>' +
                 '<td><strong>' + esc(a.scholarship ? a.scholarship.title : 'Scheme') + '</strong><div class="text-xs muted mono">' + esc(a.matchPercentage) + '% Match</div></td>' +
                 '<td><strong>' + esc(a.status) + '</strong>' + (a.rejectionReason ? '<div class="text-xs" style="color:var(--warn);">' + esc(a.rejectionReason) + '</div>' : '') + '</td>' +
                 '<td>' +
                   '<div class="flex-gap">' +
                     '<button type="button" class="btn btn-secondary btn-sm" data-adm-dl="' + esc(a.id) + '|marksCard">Marks</button>' +
                     '<button type="button" class="btn btn-secondary btn-sm" data-adm-dl="' + esc(a.id) + '|incomeCertificate">Income</button>' +
-                    '<button type="button" class="btn btn-secondary btn-sm" data-adm-dl="' + esc(a.id) + '|aadharCard">Aadhar</button>' +
                   '</div>' +
                 '</td>' +
                 '<td>' +
@@ -1951,6 +3153,23 @@
         // Login form
         var loginForm = document.getElementById('login-form');
         if (loginForm) {
+          var loginEmailEl = document.getElementById('login-email');
+          var loginPassEl = document.getElementById('login-password');
+
+          var switchBtn = document.getElementById('login-switch-btn');
+          if (switchBtn) {
+            switchBtn.addEventListener('click', function () {
+              logoutStudent();
+              uiState.loginSuccessMsg = '';
+              uiState.loginErrorMsg = '';
+              if (loginEmailEl) loginEmailEl.value = '';
+              if (loginPassEl) loginPassEl.value = '';
+              render();
+              var nextEmail = document.getElementById('login-email');
+              if (nextEmail) nextEmail.focus();
+            });
+          }
+
           loginForm.addEventListener('submit', function (e) {
             e.preventDefault();
             uiState.loginSuccessMsg = '';
@@ -1958,8 +3177,8 @@
             var email = document.getElementById('login-email').value;
             var pass = document.getElementById('login-password').value;
             try {
-              loginStudent(email, pass);
-              uiState.dashboardBanner = '';
+              var loggedInUser = loginStudent(email, pass);
+              uiState.dashboardBanner = 'Welcome back, ' + loggedInUser.fullName + '!';
               go('dashboard');
             } catch (err) {
               uiState.loginErrorMsg = err.message || 'Invalid email or password';
@@ -1968,193 +3187,107 @@
           });
         }
 
-        // Sign up form
+        // Sign up form (4 fields only + OTP step)
         var signupForm = document.getElementById('signup-form');
         if (signupForm) {
           var syncSignupValues = function () {
-            uiState.signupValues.fullName = document.getElementById('su-name').value;
-            uiState.signupValues.email = document.getElementById('su-email').value;
-            uiState.signupValues.mobile = document.getElementById('su-mobile').value;
-            uiState.signupValues.dateOfBirth = document.getElementById('su-dob').value;
-            uiState.signupValues.password = document.getElementById('su-password').value;
-            uiState.signupValues.confirmPassword = document.getElementById('su-confirm').value;
-            uiState.signupValues.confirmDocs = document.getElementById('su-confirm-docs').checked;
+            var nameEl = document.getElementById('su-name');
+            var emailEl = document.getElementById('su-email');
+            var mobileEl = document.getElementById('su-mobile');
+            var passEl = document.getElementById('su-password');
+            uiState.signupValues.fullName = nameEl ? nameEl.value : '';
+            uiState.signupValues.email = emailEl ? emailEl.value : '';
+            uiState.signupValues.mobile = mobileEl ? mobileEl.value : '';
+            uiState.signupValues.password = passEl ? passEl.value : '';
+            uiState.studentName = uiState.signupValues.fullName.trim();
           };
 
-          ['su-name', 'su-email', 'su-mobile', 'su-dob', 'su-confirm', 'su-confirm-docs'].forEach(function (id) {
+          ['su-name', 'su-email', 'su-mobile', 'su-password'].forEach(function (id) {
             var el = document.getElementById(id);
             if (el) el.addEventListener('input', syncSignupValues);
-            if (el && id === 'su-confirm-docs') el.addEventListener('change', syncSignupValues);
-          });
-
-          var suPass = document.getElementById('su-password');
-          suPass.addEventListener('input', function () {
-            syncSignupValues();
-            var v = suPass.value;
-            var map = {
-              len: v.length >= 8,
-              cap: /[A-Z]/.test(v),
-              num: /[0-9]/.test(v),
-              spc: /[^A-Za-z0-9]/.test(v)
-            };
-            Object.keys(map).forEach(function (k) {
-              var item = document.querySelector('[data-rule="' + k + '"]');
-              if (item) item.classList.toggle('ok', map[k]);
-            });
-          });
-
-          // Separate handlers for aadhaarFile, incomeFile, casteFile
-          document.querySelectorAll('[data-signup-doc]').forEach(function (inp) {
-            inp.addEventListener('change', function () {
-              syncSignupValues();
-              var key = inp.getAttribute('data-signup-doc');
-              var file = inp.files && inp.files[0];
-              if (!file) return;
-
-              var errorKey = key === 'aadhaarFile' ? 'aadhaarError' : key === 'incomeFile' ? 'incomeError' : 'casteError';
-              uiState[errorKey] = '';
-
-              var isAllowed = ['image/jpeg', 'image/png', 'application/pdf'].indexOf(file.type) !== -1 || /\.(jpe?g|png|pdf)$/i.test(file.name);
-              if (!isAllowed) {
-                uiState[key] = null;
-                uiState[errorKey] = 'Only JPG, PNG, or PDF files are allowed';
-                render();
-                return;
-              }
-              if (file.size > 5 * 1024 * 1024) {
-                uiState[key] = null;
-                uiState[errorKey] = 'File too large, max 5MB';
-                render();
-                return;
-              }
-
-              var lowerName = file.name.toLowerCase();
-              var warning = '';
-              if (key === 'aadhaarFile' && lowerName.indexOf('aadhaar') === -1 && lowerName.indexOf('aadhar') === -1) {
-                warning = '⚠️ This does not look like Aadhaar Card. Please upload correct Aadhaar Card';
-              } else if (key === 'incomeFile' && lowerName.indexOf('income') === -1) {
-                warning = '⚠️ This does not look like Income Certificate';
-              } else if (key === 'casteFile' && lowerName.indexOf('caste') === -1) {
-                warning = '⚠️ This does not look like Caste Certificate';
-              }
-
-              var isImage = file.type === 'image/jpeg' || file.type === 'image/png' || /\.(jpe?g|png)$/i.test(file.name);
-              var sizeKB = Math.max(1, Math.round(file.size / 1024));
-
-              var reader = new FileReader();
-              reader.onload = function () {
-                var dataUrl = typeof reader.result === 'string' ? reader.result : '';
-                uiState[key] = {
-                  file: file,
-                  name: file.name,
-                  size: file.size,
-                  sizeKB: sizeKB,
-                  mimeType: file.type || (isImage ? 'image/jpeg' : 'application/pdf'),
-                  isImage: isImage,
-                  previewUrl: isImage ? dataUrl : '',
-                  storedDataUrl: dataUrl.length <= 400000 ? dataUrl : undefined,
-                  warning: warning
-                };
-                render();
-              };
-              reader.onerror = function () {
-                uiState[key] = {
-                  file: file,
-                  name: file.name,
-                  size: file.size,
-                  sizeKB: sizeKB,
-                  mimeType: file.type || 'application/octet-stream',
-                  isImage: isImage,
-                  previewUrl: '',
-                  warning: warning
-                };
-                render();
-              };
-              reader.readAsDataURL(file);
-            });
-          });
-
-          // Remove buttons (only clears that single document state)
-          document.querySelectorAll('[data-remove-signup-doc]').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-              syncSignupValues();
-              var key = btn.getAttribute('data-remove-signup-doc');
-              var errorKey = key === 'aadhaarFile' ? 'aadhaarError' : key === 'incomeFile' ? 'incomeError' : 'casteError';
-              uiState[key] = null;
-              uiState[errorKey] = '';
-              render();
-            });
           });
 
           signupForm.addEventListener('submit', function (e) {
             e.preventDefault();
             syncSignupValues();
             uiState.signupNotice = '';
-            var fullName = uiState.signupValues.fullName.trim();
-            var email = uiState.signupValues.email.trim();
-            var mobile = uiState.signupValues.mobile.replace(/\D/g, '');
-            var dob = uiState.signupValues.dateOfBirth;
-            var pass = uiState.signupValues.password;
-            var confirm = uiState.signupValues.confirmPassword;
+            uiState.signupOtpError = '';
+            uiState.signupOtpSuccess = '';
+            if (signupOtpTimer) { clearTimeout(signupOtpTimer); signupOtpTimer = null; }
 
+            var sv = uiState.signupValues;
+            var fullName = sv.fullName.trim();
+            var email = sv.email.trim().toLowerCase();
+            var mobile = sv.mobile.replace(/\D/g, '');
+            var pass = sv.password;
+
+            if (!fullName) {
+              uiState.signupNotice = 'Please enter Full Name.';
+              render(); return;
+            }
+            if (!email || email.indexOf('@') === -1) {
+              uiState.signupNotice = 'Please enter a valid Email ID.';
+              render(); return;
+            }
             if (!/^[0-9]{10}$/.test(mobile)) {
               uiState.signupNotice = 'Mobile number must be exactly 10 digits.';
               render(); return;
             }
-            if (pass.length < 6) {
-              uiState.signupNotice = 'Password must be at least 6 characters.';
-              render(); return;
-            }
-            if (pass !== confirm) {
-              uiState.signupNotice = 'Password and Confirm Password do not match.';
-              render(); return;
-            }
-            if (allThreeSameSignupDocs()) {
-              render();
-              var dupEl = document.querySelector('#app .alert-error');
-              if (dupEl) dupEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-              return;
-            }
-            if ((uiState.aadhaarFile || uiState.incomeFile || uiState.casteFile) && !uiState.signupValues.confirmDocs) {
-              uiState.signupNotice = 'Please tick "I confirm this is correct document" to continue.';
+            if (pass.length < 8) {
+              uiState.signupNotice = 'Password must be at least 8 characters.';
               render(); return;
             }
 
-            var toStored = function (entry) {
-              if (!entry) return null;
-              return {
-                originalName: entry.name,
-                mimeType: entry.mimeType,
-                size: entry.size,
-                dataUrl: entry.storedDataUrl
-              };
-            };
+            var existing = getAllUsers().some(function (u) {
+              return String(u.email || '').trim().toLowerCase() === email;
+            });
+            if (existing) {
+              uiState.signupNotice = 'An account with email "' + email + '" already exists. Please Login or use a different email.';
+              render(); return;
+            }
 
-            signupStudent({
+            uiState.pendingSignup = {
               fullName: fullName,
               email: email,
               mobile: mobile,
-              dateOfBirth: dob,
-              password: pass,
-              aadhaarDoc: toStored(uiState.aadhaarFile),
-              incomeDoc: toStored(uiState.incomeFile),
-              casteDoc: toStored(uiState.casteFile)
-            });
-
-            // Clear temporary signup state after successful creation
-            uiState.signupValues = {
-              fullName: '', email: '', mobile: '', dateOfBirth: '', password: '', confirmPassword: '', confirmDocs: false
+              password: pass
             };
-            uiState.aadhaarFile = null;
-            uiState.incomeFile = null;
-            uiState.casteFile = null;
-            uiState.aadhaarError = '';
-            uiState.incomeError = '';
-            uiState.casteError = '';
-            uiState.loginErrorMsg = '';
-            uiState.loginSuccessMsg = 'Account created, please login';
-            go('login');
+            uiState.signupOtpStep = true;
+            uiState.signupOtpInput = '';
+            render();
+            var otpBox = document.getElementById('su-otp-input');
+            if (otpBox) otpBox.focus();
           });
+
+          var suOtpForm = document.getElementById('su-otp-form');
+          if (suOtpForm) {
+            var suOtpInput = document.getElementById('su-otp-input');
+            if (suOtpInput) {
+              suOtpInput.addEventListener('input', function () {
+                suOtpInput.value = suOtpInput.value.replace(/\D/g, '').slice(0, 6);
+                uiState.signupOtpInput = suOtpInput.value;
+              });
+            }
+            suOtpForm.addEventListener('submit', function (ev) {
+              ev.preventDefault();
+              var entered = suOtpInput ? suOtpInput.value.trim() : '';
+              uiState.signupOtpInput = entered;
+              try {
+                var res = completeSignupWithOtp(entered);
+                render();
+                if (res.ok) {
+                  if (signupOtpTimer) clearTimeout(signupOtpTimer);
+                  signupOtpTimer = setTimeout(function () {
+                    signupOtpTimer = null;
+                    finalizeSignupToLogin();
+                  }, 900);
+                }
+              } catch (err) {
+                uiState.signupOtpError = err && err.message ? err.message : 'Unable to create account.';
+                render();
+              }
+            });
+          }
         }
 
         // Forgot password form
@@ -2208,7 +3341,7 @@
               resetPasswordWithOtp(em, 'reset_password', otp, np);
               uiState.forgotInfo = '';
               uiState.loginErrorMsg = '';
-              uiState.loginSuccessMsg = 'Password reset successfully. Please sign in with your new password.';
+              uiState.loginSuccessMsg = 'Password reset successfully. Please login with your new password.';
               go('login');
             } catch (err) {
               uiState.forgotNotice = err.message;
@@ -2227,6 +3360,178 @@
             go('login');
           });
         }
+        var dashSwitch = document.getElementById('dash-switch-btn');
+        if (dashSwitch) {
+          dashSwitch.addEventListener('click', function () {
+            logoutStudent();
+            uiState.loginSuccessMsg = 'Switched account. Enter email and password to login or Sign Up.';
+            uiState.loginErrorMsg = '';
+            go('login');
+          });
+        }
+        var dashProfileForm = document.getElementById('dash-profile-form');
+        if (dashProfileForm) {
+          var epSame = document.getElementById('ep-same-addr');
+          var epPerm = document.getElementById('ep-perm-addr');
+          var epCurr = document.getElementById('ep-curr-addr');
+          if (epSame && epPerm && epCurr) {
+            epSame.addEventListener('change', function () {
+              if (epSame.checked) epCurr.value = epPerm.value;
+            });
+            epPerm.addEventListener('input', function () {
+              if (epSame.checked) epCurr.value = epPerm.value;
+            });
+          }
+
+          dashProfileForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            uiState.profileError = '';
+            uiState.profileNotice = '';
+            var mobileClean = document.getElementById('ep-mobile').value.replace(/\D/g, '');
+            if (!/^[0-9]{10}$/.test(mobileClean)) {
+              uiState.profileError = 'Mobile number must be 10 digits.';
+              render(); return;
+            }
+            var pincodeClean = document.getElementById('ep-pincode').value.replace(/\D/g, '');
+            if (pincodeClean && !/^[0-9]{6}$/.test(pincodeClean)) {
+              uiState.profileError = 'Pincode must be 6 digits.';
+              render(); return;
+            }
+            var dobVal = document.getElementById('ep-dob').value;
+            var calcAge = '';
+            if (dobVal) {
+              var dobD = new Date(dobVal);
+              if (!isNaN(dobD.getTime())) {
+                var todayD = new Date();
+                calcAge = todayD.getFullYear() - dobD.getFullYear();
+                var mDiff = todayD.getMonth() - dobD.getMonth();
+                if (mDiff < 0 || (mDiff === 0 && todayD.getDate() < dobD.getDate())) calcAge--;
+              }
+            }
+            var sameChk = document.getElementById('ep-same-addr').checked;
+            var permVal = document.getElementById('ep-perm-addr').value.trim();
+            var currVal = sameChk ? permVal : document.getElementById('ep-curr-addr').value.trim();
+            var incRaw = document.getElementById('ep-income').value;
+            var marksRaw = document.getElementById('ep-marks').value;
+
+            try {
+              var updated = updateCurrentUserProfile({
+                fullName: document.getElementById('ep-name').value.trim(),
+                age: calcAge || '',
+                gender: document.getElementById('ep-gender').value,
+                mobile: mobileClean,
+                dateOfBirth: dobVal,
+                state: document.getElementById('ep-state').value,
+                district: document.getElementById('ep-district').value.trim(),
+                permanentAddress: permVal,
+                currentAddress: currVal,
+                pincode: pincodeClean,
+                sameAsPermanent: sameChk,
+                caste: document.getElementById('ep-caste').value,
+                income: incRaw !== '' ? Number(incRaw) : '',
+                course: document.getElementById('ep-course').value,
+                college: document.getElementById('ep-college').value.trim(),
+                marks: marksRaw !== '' ? Number(marksRaw) : ''
+              });
+              uiState.profileNotice = 'Profile details saved for ' + updated.fullName + '!';
+              render();
+            } catch (err) {
+              uiState.profileError = err && err.message ? err.message : 'Unable to save profile.';
+              render();
+            }
+          });
+        }
+
+        // Dashboard Check Eligibility (Marks Card + Income Certificate AI Check + Scheme Pop Up)
+        var dashEligMount = document.getElementById('dash-elig-uploaders');
+        if (dashEligMount) {
+          var dashMarksUploader = DocumentUploader({
+            label: '1. Upload Marks Card (JPG, PNG, PDF)',
+            initialFile: uiState.dashMarksFile,
+            getWarning: function (name) {
+              return name.toLowerCase().indexOf('mark') === -1
+                ? '⚠️ This does not look like Marks Card. Please upload Marks Card'
+                : '';
+            },
+            onChange: function (nextFile) {
+              uiState.dashMarksFile = nextFile;
+              uiState.dashEligStatus = null;
+            }
+          });
+          var dashIncomeUploader = DocumentUploader({
+            label: '2. Upload Income Certificate (JPG, PNG, PDF)',
+            initialFile: uiState.dashIncomeFile,
+            getWarning: function (name) {
+              return name.toLowerCase().indexOf('income') === -1
+                ? '⚠️ This does not look like Income Certificate'
+                : '';
+            },
+            onChange: function (nextFile) {
+              uiState.dashIncomeFile = nextFile;
+              uiState.dashEligStatus = null;
+            }
+          });
+          dashEligMount.appendChild(dashMarksUploader.el);
+          dashEligMount.appendChild(dashIncomeUploader.el);
+
+          var dashStateEl = document.getElementById('dash-elig-state');
+          if (dashStateEl) {
+            dashStateEl.addEventListener('change', function () {
+              uiState.dashEligState = dashStateEl.value;
+              uiState.dashEligStatus = null;
+              render();
+            });
+          }
+
+          var openSchemePopupBtn = document.getElementById('open-scheme-popup-btn');
+          if (openSchemePopupBtn && uiState.dashEligStatus && uiState.dashEligStatus.eligible) {
+            openSchemePopupBtn.addEventListener('click', function () {
+              openSchemePopupModal(getStudentSession(), uiState.dashEligStatus.schemes, uiState.dashEligStatus.selectedState);
+            });
+          }
+
+          var dashCheckBtn = document.getElementById('dash-check-elig-btn');
+          if (dashCheckBtn) {
+            dashCheckBtn.addEventListener('click', async function () {
+              var student = getStudentSession();
+              var mEntry = dashMarksUploader.getFile();
+              var iEntry = dashIncomeUploader.getFile();
+              var selectedState = (dashStateEl && dashStateEl.value) || student.state || 'Karnataka';
+              uiState.dashEligState = selectedState;
+
+              if (!mEntry || !iEntry) {
+                uiState.dashEligStatus = {
+                  eligible: false,
+                  error: 'Please upload both Marks Card and Income Certificate to check eligibility.'
+                };
+                render();
+                return;
+              }
+
+              uiState.dashEligLoading = true;
+              render();
+              try {
+                var marksText = await extractTextWithAI(mEntry);
+                var incomeText = await extractTextWithAI(iEntry);
+                var result = evaluateDashboardEligibilityAI(marksText, incomeText, student.fullName, selectedState, student);
+                uiState.dashEligStatus = result;
+                uiState.dashEligLoading = false;
+                render();
+                if (result.eligible) {
+                  openSchemePopupModal(student, result.schemes, result.selectedState);
+                }
+              } catch (err) {
+                uiState.dashEligLoading = false;
+                uiState.dashEligStatus = {
+                  eligible: false,
+                  error: '❌ Unable to read documents with AI: ' + (err && err.message ? err.message : 'Please try clear JPG/PNG/PDF files.')
+                };
+                render();
+              }
+            });
+          }
+        }
+
         var dismissBanner = document.getElementById('dismiss-dash-banner');
         if (dismissBanner) {
           dismissBanner.addEventListener('click', function () {
@@ -2257,28 +3562,33 @@
             var appId = btn.getAttribute('data-reupload-app');
             document.getElementById('modal-root').innerHTML =
               '<div class="modal-backdrop"><div class="modal-box">' +
-                '<div class="flex-between" style="margin-bottom:12px;"><h3 style="margin:0;">Re-upload Verification Documents</h3><button type="button" id="close-reup" style="background:none;border:none;font-size:18px;cursor:pointer;">✕</button></div>' +
+                '<div class="flex-between" style="margin-bottom:12px;"><h3 style="margin:0;">Re-upload Eligibility Documents</h3><button type="button" id="close-reup" style="background:none;border:none;font-size:18px;cursor:pointer;">✕</button></div>' +
                 '<form id="reupload-form">' +
-                  '<div class="form-group"><label class="form-label">Marks Card (optional)</label><input type="file" id="re-marks" accept=".pdf,.jpg,.jpeg,.png" /></div>' +
-                  '<div class="form-group"><label class="form-label">Income Certificate (optional)</label><input type="file" id="re-income" accept=".pdf,.jpg,.jpeg,.png" /></div>' +
-                  '<div class="form-group"><label class="form-label">Aadhar Card (optional)</label><input type="file" id="re-aadhar" accept=".pdf,.jpg,.jpeg,.png" /></div>' +
-                  '<div class="flex-gap" style="justify-content:flex-end;"><button type="button" class="btn btn-secondary" id="cancel-reup">Cancel</button><button type="submit" class="btn btn-primary">Submit Documents</button></div>' +
+                  '<div id="reupload-uploaders"></div>' +
+                  '<div class="flex-gap" style="justify-content:flex-end;margin-top:12px;"><button type="button" class="btn btn-secondary" id="cancel-reup">Cancel</button><button type="submit" class="btn btn-primary">Submit Documents</button></div>' +
                 '</form>' +
               '</div></div>';
+
+            var reMarksUploader = DocumentUploader({ label: 'Marks Card (optional)', onChange: function () {} });
+            var reIncomeUploader = DocumentUploader({ label: 'Income Certificate (optional)', onChange: function () {} });
+            var reMount = document.getElementById('reupload-uploaders');
+            if (reMount) {
+              reMount.appendChild(reMarksUploader.el);
+              reMount.appendChild(reIncomeUploader.el);
+            }
+
             document.getElementById('close-reup').onclick = closeModal;
             document.getElementById('cancel-reup').onclick = closeModal;
             document.getElementById('reupload-form').addEventListener('submit', async function (ev) {
               ev.preventDefault();
-              var mf = document.getElementById('re-marks').files[0];
-              var incf = document.getElementById('re-income').files[0];
-              var af = document.getElementById('re-aadhar').files[0];
-              if (!mf && !incf && !af) { closeModal(); return; }
+              var mfEntry = reMarksUploader.getFile();
+              var incEntry = reIncomeUploader.getFile();
+              if (!mfEntry && !incEntry) { closeModal(); return; }
               var apps = readJson(KEYS.applications, []);
               for (var i = 0; i < apps.length; i++) {
                 if (apps[i].id === appId) {
-                  if (mf) apps[i].documents.marksCard = await fileToDoc(mf);
-                  if (incf) apps[i].documents.incomeCertificate = await fileToDoc(incf);
-                  if (af) apps[i].documents.aadharCard = await fileToDoc(af);
+                  if (mfEntry && mfEntry.file) apps[i].documents.marksCard = await fileToDoc(mfEntry.file);
+                  if (incEntry && incEntry.file) apps[i].documents.incomeCertificate = await fileToDoc(incEntry.file);
                   apps[i].status = 'Documents Pending';
                   apps[i].rejectionReason = null;
                   apps[i].updatedAt = new Date().toISOString();
@@ -2286,7 +3596,7 @@
               }
               writeJson(KEYS.applications, apps);
               closeModal();
-              uiState.dashboardBanner = 'Documents re-uploaded and returned to Documents Pending review.';
+              uiState.dashboardBanner = 'Documents updated successfully.';
               render();
             });
           });
@@ -2312,17 +3622,25 @@
         // Document vault
         var vaultForm = document.getElementById('vault-form');
         if (vaultForm) {
-          document.querySelectorAll('[data-vault-file]').forEach(function (inp) {
-            inp.addEventListener('change', function () {
-              var k = inp.getAttribute('data-vault-file');
-              uiState.vaultFiles[k] = inp.files[0] || null;
-              render();
+          var mountVaultSlot = function (key, label) {
+            var slot = document.getElementById('vault-slot-' + key);
+            if (!slot) return;
+            var uploader = DocumentUploader({
+              label: label,
+              onChange: function (entry) {
+                uiState.vaultFiles[key] = entry ? entry.file : null;
+              }
             });
-          });
+            slot.appendChild(uploader.el);
+          };
+          mountVaultSlot('marksCard', 'Upload Marks Card');
+          mountVaultSlot('incomeCertificate', 'Upload Income Certificate');
+
           document.querySelectorAll('[data-vault-dl]').forEach(function (btn) {
             btn.addEventListener('click', function () {
               var k = btn.getAttribute('data-vault-dl');
-              var v = getVault(getStudentSession().id);
+              var st = getStudentSession();
+              var v = getVault(st.id, st.email);
               if (v && v[k]) openStoredDoc(v[k], k);
             });
           });
@@ -2331,29 +3649,24 @@
             uiState.vaultMessage = '';
             uiState.vaultError = '';
             var student = getStudentSession();
-            var existing = getVault(student.id) || {};
+            var existing = getVault(student.id, student.email) || {};
             var marksF = uiState.vaultFiles.marksCard;
             var incF = uiState.vaultFiles.incomeCertificate;
-            var aadF = uiState.vaultFiles.aadharCard;
 
             if (marksF) { var em = validateFile(marksF, 'Marks Card'); if (em) { uiState.vaultError = em; render(); return; } }
             if (incF) { var ei = validateFile(incF, 'Income Certificate'); if (ei) { uiState.vaultError = ei; render(); return; } }
-            if (aadF) { var ea = validateFile(aadF, 'Aadhar Card'); if (ea) { uiState.vaultError = ea; render(); return; } }
 
-            var rawAadhar = document.getElementById('vault-aadhar').value.trim();
-            var masked = rawAadhar ? maskAadhar(rawAadhar) : (existing.aadharMasked || 'XXXX-XXXX-4829');
             var record = {
               userId: student.id,
-              aadharMasked: masked,
+              userEmail: student.email,
               confirmedGenuine: document.getElementById('vault-confirm').checked,
               marksCard: marksF ? await fileToDoc(marksF) : existing.marksCard || null,
               incomeCertificate: incF ? await fileToDoc(incF) : existing.incomeCertificate || null,
-              aadharCard: aadF ? await fileToDoc(aadF) : existing.aadharCard || null,
               updatedAt: new Date().toISOString()
             };
             saveVault(record);
-            uiState.vaultFiles = { marksCard: null, incomeCertificate: null, aadharCard: null };
-            uiState.vaultMessage = 'Document vault saved in localStorage.';
+            uiState.vaultFiles = { marksCard: null, incomeCertificate: null };
+            uiState.vaultMessage = 'Documents saved in localStorage.';
             render();
           });
         }
@@ -2361,62 +3674,105 @@
         // Checker form
         var checkerForm = document.getElementById('checker-form');
         if (checkerForm) {
-          document.querySelectorAll('[data-chk-file]').forEach(function (inp) {
-            inp.addEventListener('change', function () {
-              var k = inp.getAttribute('data-chk-file');
-              uiState.checkerFiles[k] = inp.files[0] || null;
-              render();
+          var mountCheckerSlot = function (key, label) {
+            var slot = document.getElementById('checker-slot-' + key);
+            if (!slot) return;
+            var uploader = DocumentUploader({
+              label: label,
+              onChange: function (entry) {
+                uiState.checkerFiles[key] = entry ? entry.file : null;
+              }
             });
-          });
+            slot.appendChild(uploader.el);
+          };
+          mountCheckerSlot('marksCard', '1. Marks Card');
+          mountCheckerSlot('incomeCertificate', '2. Income Certificate');
+
+          var stateSelect = document.getElementById('chk-state');
+          if (stateSelect) {
+            stateSelect.addEventListener('change', function () {
+              uiState.checkerInputs = {
+                gender: document.getElementById('chk-gender').value,
+                category: document.getElementById('chk-category').value,
+                state: stateSelect.value,
+                course: document.getElementById('chk-course').value,
+                year: document.getElementById('chk-year').value,
+                percentage: document.getElementById('chk-pct').value,
+                familyIncome: document.getElementById('chk-income').value,
+                disability: document.getElementById('chk-disability').checked,
+                girlStudent: document.getElementById('chk-girl').checked
+              };
+              uiState.checkerResult = null;
+              var containerEl = document.getElementById('checker-results-container');
+              if (containerEl) {
+                containerEl.innerHTML = buildCheckerResultsHtml(getScholarships(), stateSelect.value, null, route.param);
+              }
+            });
+          }
+
           checkerForm.addEventListener('submit', async function (e) {
             e.preventDefault();
             uiState.checkerError = '';
             var student = getStudentSession();
-            var vault = getVault(student.id);
+            var vault = getVault(student.id, student.email);
             var marksF = uiState.checkerFiles.marksCard;
             var incF = uiState.checkerFiles.incomeCertificate;
-            var aadF = uiState.checkerFiles.aadharCard;
-
-            var marksDoc = marksF ? await fileToDoc(marksF) : (vault && vault.marksCard);
-            var incDoc = incF ? await fileToDoc(incF) : (vault && vault.incomeCertificate);
-            var aadDoc = aadF ? await fileToDoc(aadF) : (vault && vault.aadharCard);
 
             if (marksF) { var em = validateFile(marksF, 'Marks Card'); if (em) { uiState.checkerError = em; render(); return; } }
             if (incF) { var ei = validateFile(incF, 'Income Certificate'); if (ei) { uiState.checkerError = ei; render(); return; } }
-            if (aadF) { var ea = validateFile(aadF, 'Aadhar Card'); if (ea) { uiState.checkerError = ea; render(); return; } }
-            if (!marksDoc || !incDoc || !aadDoc) {
-              uiState.checkerError = 'All 3 verification documents (Marks Card, Income Certificate, Aadhar Card) are compulsory.';
-              render(); return;
-            }
-            if (!document.getElementById('chk-confirm').checked) {
-              uiState.checkerError = 'Please tick "I confirm documents are genuine" before checking.';
-              render(); return;
-            }
 
-            var rawAadhar = document.getElementById('chk-aadhar').value.trim();
-            var masked = /^XXXX-XXXX-\d{4}$/.test(rawAadhar) ? rawAadhar : maskAadhar(rawAadhar);
+            var marksDoc = marksF ? await fileToDoc(marksF) : (vault && vault.marksCard) || null;
+            var incDoc = incF ? await fileToDoc(incF) : (vault && vault.incomeCertificate) || null;
+
+            var selectedGender = document.getElementById('chk-gender').value;
+            var selectedCat = document.getElementById('chk-category').value;
+            var selectedState = document.getElementById('chk-state').value;
+            var selectedCourse = document.getElementById('chk-course').value;
+            var selectedYear = document.getElementById('chk-year').value;
+            var selectedPct = document.getElementById('chk-pct').value;
+            var selectedIncome = document.getElementById('chk-income').value;
+            var selectedDis = document.getElementById('chk-disability').checked;
+            var selectedGirl = document.getElementById('chk-girl').checked;
+
+            uiState.checkerInputs = {
+              gender: selectedGender,
+              category: selectedCat,
+              state: selectedState,
+              course: selectedCourse,
+              year: selectedYear,
+              percentage: selectedPct,
+              familyIncome: selectedIncome,
+              disability: selectedDis,
+              girlStudent: selectedGirl
+            };
+
             var profile = {
               fullName: document.getElementById('chk-name').value.trim(),
               age: Number(document.getElementById('chk-age').value),
-              gender: document.getElementById('chk-gender').value,
-              category: document.getElementById('chk-category').value,
-              state: document.getElementById('chk-state').value,
-              course: document.getElementById('chk-course').value,
-              year: document.getElementById('chk-year').value,
-              percentage: Number(document.getElementById('chk-pct').value),
-              familyIncome: Number(document.getElementById('chk-income').value),
-              disability: document.getElementById('chk-disability').checked,
-              girlStudent: document.getElementById('chk-girl').checked,
-              maskedAadhar: masked
+              gender: selectedGender,
+              category: selectedCat,
+              state: selectedState,
+              course: selectedCourse,
+              year: selectedYear,
+              percentage: Number(selectedPct),
+              familyIncome: Number(selectedIncome),
+              disability: selectedDis,
+              girlStudent: selectedGirl
             };
 
-            var docs = { marksCard: marksDoc, incomeCertificate: incDoc, aadharCard: aadDoc };
-            saveVault(Object.assign({ userId: student.id, aadharMasked: masked, confirmedGenuine: true, updatedAt: new Date().toISOString() }, docs));
+            var docs = { marksCard: marksDoc, incomeCertificate: incDoc };
+            if (marksDoc || incDoc) {
+              saveVault(Object.assign({ userId: student.id, userEmail: student.email, confirmedGenuine: document.getElementById('chk-confirm').checked, updatedAt: new Date().toISOString() }, docs));
+            }
             var evalRes = evaluateEligibility(profile, getScholarships());
             uiState.checkerResult = Object.assign({ profile: profile, documents: docs }, evalRes);
             render();
-            var rEl = document.getElementById('checker-results');
-            if (rEl) rEl.scrollIntoView({ behavior: 'smooth' });
+            if (evalRes.eligible && evalRes.eligible.length) {
+              openSchemePopupModal(student, evalRes.eligible.map(function (x) { return x.scheme || x; }), selectedState);
+            } else {
+              var rEl = document.getElementById('checker-results');
+              if (rEl) rEl.scrollIntoView({ behavior: 'smooth' });
+            }
           });
 
           document.querySelectorAll('[data-apply-scheme]').forEach(function (btn) {
@@ -2429,7 +3785,7 @@
               if (!match) return;
 
               var apps = readJson(KEYS.applications, []);
-              var already = apps.some(function (a) { return a.userId === student.id && a.scholarshipId === schId; });
+              var already = apps.some(function (a) { return (a.studentEmail === student.email || a.userId === student.id) && a.scholarshipId === schId; });
               if (already) {
                 uiState.dashboardBanner = 'You have already applied to ' + match.title + '.';
                 go('dashboard');
@@ -2592,6 +3948,7 @@
                 gender: 'All',
                 states: ['All India'],
                 disabilityRequired: false,
+                isCustom: true,
                 isActive: true
               });
               writeJson(KEYS.scholarships, list);
@@ -2603,6 +3960,12 @@
         }
       }
 
+      window.addEventListener('schemes-ready', function () {
+        var r = getRoute().name;
+        if (r === 'scholarships' || r === 'scheme' || r === 'checker' || r === 'dashboard' || r === 'admin-dashboard') {
+          render();
+        }
+      });
       window.addEventListener('hashchange', render);
       render();
     })();
