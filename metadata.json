@@ -1,0 +1,6 @@
+{
+  "name": "Scholarship Scheme Checker",
+  "description": "Full-stack scholarship eligibility checker, document verification portal, and application management system.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
