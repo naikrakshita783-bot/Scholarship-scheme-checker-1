@@ -32,6 +32,13 @@ export interface UserAccount {
   updatedAt: string;
 }
 
+export interface DocumentReadResult {
+  documentType: string;
+  name: string | null;
+  marksOrIncome: string | null;
+  status: 'Uploaded Successfully';
+}
+
 export interface VerificationResult {
   status: 'green' | 'red';
   message: string;

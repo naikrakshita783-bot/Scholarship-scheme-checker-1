@@ -171,3 +171,47 @@ export function validateProfileForSave(profile: StudentProfile): string | null {
 
   return null;
 }
+
+export function evaluateEligibilityFromProfile(profile: StudentProfile): {
+  eligible: boolean;
+  reasons: string[];
+} {
+  const profileErr = validateProfileForSave(profile);
+  if (profileErr) {
+    return {
+      eligible: false,
+      reasons: [`Please complete Section A (My Profile) first: ${profileErr}`],
+    };
+  }
+
+  const income = Number(profile.annualIncome);
+  const marks = Number(profile.previousMarks);
+  const failures: string[] = [];
+
+  if (income > 250000) {
+    failures.push(
+      `Annual Family Income (Rs. ${income.toLocaleString('en-IN')}) exceeds the Rs. 2,50,000 limit.`,
+    );
+  }
+  if (marks < 35) {
+    failures.push(`Previous Marks (${marks}%) must be at least 35% to qualify.`);
+  }
+
+  if (failures.length > 0) {
+    return {
+      eligible: false,
+      reasons: failures,
+    };
+  }
+
+  return {
+    eligible: true,
+    reasons: [
+      `Income: Rs. ${income.toLocaleString('en-IN')}`,
+      `Marks: ${marks}%`,
+      `Category: ${profile.casteCategory}`,
+      `State: ${profile.state}`,
+    ],
+  };
+}
+

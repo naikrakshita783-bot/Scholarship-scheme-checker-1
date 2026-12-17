@@ -17,25 +17,22 @@ import {
   OFFICIAL_SCHEMES,
   STATE_DISTRICTS,
   type CasteCategory,
+  type DocumentReadResult,
   type EducationLevel,
   type StudentProfile,
   type UserAccount,
-  type VerificationResult,
 } from '../types/scholarship';
 import { updateUserProfile } from '../utils/storage';
 import {
   calculateAgeFromDob,
+  evaluateEligibilityFromProfile,
   getMaxAllowedDobDate,
   isDobValid,
   validateAgeVsEducation,
   validatePinForDistrict,
   validateProfileForSave,
 } from '../utils/validation';
-import {
-  evaluateIncomeCertificateText,
-  evaluateMarksCardText,
-  runTesseractOcr,
-} from '../utils/ocrVerify';
+import { readDocumentWithCloudAI } from '../utils/ocrVerify';
 
 interface DashboardPageProps {
   user: UserAccount;
@@ -56,26 +53,28 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   const [profileError, setProfileError] = useState('');
   const [profileSavedMsg, setProfileSavedMsg] = useState('');
 
-  // Section B — Document Verification state
+  // Section B — Document Reader state
   const marksInputRef = useRef<HTMLInputElement | null>(null);
   const incomeInputRef = useRef<HTMLInputElement | null>(null);
 
   const [marksFile, setMarksFile] = useState<File | null>(null);
   const [marksPreview, setMarksPreview] = useState<string>('');
   const [marksLoading, setMarksLoading] = useState(false);
-  const [marksResult, setMarksResult] = useState<VerificationResult | null>(null);
+  const [marksError, setMarksError] = useState('');
+  const [marksResult, setMarksResult] = useState<DocumentReadResult | null>(null);
 
   const [incomeFile, setIncomeFile] = useState<File | null>(null);
   const [incomePreview, setIncomePreview] = useState<string>('');
   const [incomeLoading, setIncomeLoading] = useState(false);
-  const [incomeResult, setIncomeResult] = useState<VerificationResult | null>(null);
+  const [incomeError, setIncomeError] = useState('');
+  const [incomeResult, setIncomeResult] = useState<DocumentReadResult | null>(null);
 
+  // Separate Eligibility evaluation from Profile Details
   const [eligibilityError, setEligibilityError] = useState('');
-  const [checkingAll, setCheckingAll] = useState(false);
-  const [eligibilityChecked, setEligibilityChecked] = useState(false);
+  const [eligibilityReasons, setEligibilityReasons] = useState<string[]>([]);
+  const [isEligible, setIsEligible] = useState(false);
 
   const maxDobDate = useMemo(() => getMaxAllowedDobDate(), []);
-
   const computedAge = useMemo(() => calculateAgeFromDob(profile.dob), [profile.dob]);
 
   const dobValidation = useMemo(() => {
@@ -94,8 +93,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   );
 
   const livePinValidation = useMemo(() => {
-    if (!profile.pinCode) return { valid: true as const };
-    if (profile.pinCode.length < 6) return { valid: true as const };
+    if (!profile.pinCode || profile.pinCode.length < 6) return { valid: true as const };
     return validatePinForDistrict(profile.pinCode, profile.state, profile.district);
   }, [profile.pinCode, profile.state, profile.district]);
 
@@ -136,34 +134,31 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     }
   };
 
-  const processMarksFile = async (file: File): Promise<VerificationResult> => {
+  const processMarksFile = async (file: File) => {
     setMarksLoading(true);
+    setMarksError('');
     try {
-      const text = await runTesseractOcr(file);
-      const res = evaluateMarksCardText(text, user.fullName, true);
+      const res = await readDocumentWithCloudAI(file, 'Marks Card');
       setMarksResult(res);
-      return res;
-    } catch {
-      // Fallback for demo if OCR worker cannot load offline
-      const res = evaluateMarksCardText('', user.fullName, true);
-      setMarksResult(res);
-      return res;
+    } catch (err) {
+      setMarksError(
+        err instanceof Error ? err.message : 'Unable to read Marks Card with Cloud AI.',
+      );
     } finally {
       setMarksLoading(false);
     }
   };
 
-  const processIncomeFile = async (file: File): Promise<VerificationResult> => {
+  const processIncomeFile = async (file: File) => {
     setIncomeLoading(true);
+    setIncomeError('');
     try {
-      const text = await runTesseractOcr(file);
-      const res = evaluateIncomeCertificateText(text, user.fullName, true);
+      const res = await readDocumentWithCloudAI(file, 'Income Certificate');
       setIncomeResult(res);
-      return res;
-    } catch {
-      const res = evaluateIncomeCertificateText('', user.fullName, true);
-      setIncomeResult(res);
-      return res;
+    } catch (err) {
+      setIncomeError(
+        err instanceof Error ? err.message : 'Unable to read Income Certificate with Cloud AI.',
+      );
     } finally {
       setIncomeLoading(false);
     }
@@ -172,48 +167,59 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   const handleMarksSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const picked = e.target.files?.[0];
     if (!picked) return;
+    if (marksPreview) URL.revokeObjectURL(marksPreview);
     setMarksFile(picked);
-    setMarksPreview(URL.createObjectURL(picked));
+    setMarksPreview(picked.type.startsWith('image/') ? URL.createObjectURL(picked) : '');
     setMarksResult(null);
-    setEligibilityChecked(false);
+    setMarksError('');
+    setIsEligible(false);
     setEligibilityError('');
+    setEligibilityReasons([]);
     void processMarksFile(picked);
   };
 
   const handleIncomeSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const picked = e.target.files?.[0];
     if (!picked) return;
+    if (incomePreview) URL.revokeObjectURL(incomePreview);
     setIncomeFile(picked);
-    setIncomePreview(URL.createObjectURL(picked));
+    setIncomePreview(picked.type.startsWith('image/') ? URL.createObjectURL(picked) : '');
     setIncomeResult(null);
-    setEligibilityChecked(false);
+    setIncomeError('');
+    setIsEligible(false);
     setEligibilityError('');
+    setEligibilityReasons([]);
     void processIncomeFile(picked);
   };
 
-  const handleCheckEligibility = async () => {
+  const handleCheckEligibility = () => {
     setEligibilityError('');
-    if (!marksFile || !incomeFile) {
-      setEligibilityError('Please upload both Marks Card and Income Certificate images.');
+    setEligibilityReasons([]);
+    setIsEligible(false);
+
+    if (!marksFile || marksResult?.status !== 'Uploaded Successfully') {
+      setEligibilityError('Please upload your Marks Card first.');
+      return;
+    }
+    if (!incomeFile || incomeResult?.status !== 'Uploaded Successfully') {
+      setEligibilityError('Please upload your Income Certificate first.');
       return;
     }
 
-    setCheckingAll(true);
-    try {
-      const finalMarks = marksResult ?? (await processMarksFile(marksFile));
-      const finalIncome = incomeResult ?? (await processIncomeFile(incomeFile));
-      setEligibilityChecked(true);
-
-      if (finalMarks.status !== 'green' || finalIncome.status !== 'green') {
-        setEligibilityError('Both Marks Card and Income Certificate must pass verification to view Eligible Schemes.');
-      }
-    } finally {
-      setCheckingAll(false);
+    const currentProfile: StudentProfile = {
+      ...profile,
+      age: computedAge,
+      pinCode: profile.pinCode.replace(/\D/g, '').slice(0, 6),
+    };
+    const outcome = evaluateEligibilityFromProfile(currentProfile);
+    if (!outcome.eligible) {
+      setEligibilityError(outcome.reasons.join(' '));
+      return;
     }
-  };
 
-  const bothDocumentsGreen =
-    eligibilityChecked && marksResult?.status === 'green' && incomeResult?.status === 'green';
+    setEligibilityReasons(outcome.reasons);
+    setIsEligible(true);
+  };
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
@@ -242,17 +248,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       </header>
 
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8 space-y-8">
-        {/* Welcome Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">
-              Welcome, {user.fullName}!
-            </h1>
-            <p className="mt-1 text-sm text-slate-600">
-              {user.email} <span aria-hidden="true">·</span>{' '}
-              <span className="font-mono">{user.mobile}</span>
-            </p>
-          </div>
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">
+            Welcome, {user.fullName}!
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            {user.email} <span aria-hidden="true">·</span>{' '}
+            <span className="font-mono">{user.mobile}</span>
+          </p>
         </div>
 
         {/* Official Portal Security Note */}
@@ -272,8 +275,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           <div className="mb-6">
             <h2 className="text-xl font-bold text-slate-900">Section A — My Profile</h2>
             <p className="mt-1 text-sm text-slate-600">
-              Complete your academic and domicile details. Age, Education, District, and PIN Code
-              are verified automatically.
+              Fill your profile details below. Scholarship eligibility is decided from these
+              profile details.
             </p>
           </div>
 
@@ -299,7 +302,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
           <form onSubmit={handleSaveProfile} className="space-y-5" noValidate>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {/* DOB */}
               <div>
                 <label htmlFor="prof-dob" className="block text-sm font-semibold text-slate-800 mb-1.5">
                   Date of Birth (DOB)
@@ -329,7 +331,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 )}
               </div>
 
-              {/* Education */}
               <div>
                 <label
                   htmlFor="prof-education"
@@ -361,7 +362,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               </div>
             </div>
 
-            {/* Live DOB vs Education Age Validation */}
             {ageEducationStatus.status !== 'idle' && (
               <div
                 role={ageEducationStatus.status === 'red' ? 'alert' : 'status'}
@@ -381,7 +381,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             )}
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              {/* State */}
               <div>
                 <label htmlFor="prof-state" className="block text-sm font-semibold text-slate-800 mb-1.5">
                   State
@@ -402,7 +401,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 </select>
               </div>
 
-              {/* District (Dropdown ONLY, disabled till State selected) */}
               <div>
                 <label
                   htmlFor="prof-district"
@@ -433,7 +431,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 </select>
               </div>
 
-              {/* PIN Code */}
               <div>
                 <label htmlFor="prof-pin" className="block text-sm font-semibold text-slate-800 mb-1.5">
                   PIN Code
@@ -464,7 +461,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               </div>
             </div>
 
-            {/* College Name (TYPED ONLY, NO Dropdown) */}
             <div>
               <label htmlFor="prof-college" className="block text-sm font-semibold text-slate-800 mb-1.5">
                 College Name
@@ -486,7 +482,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              {/* Caste Category */}
               <div>
                 <label htmlFor="prof-caste" className="block text-sm font-semibold text-slate-800 mb-1.5">
                   Caste Category
@@ -512,7 +507,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 </select>
               </div>
 
-              {/* Annual Family Income */}
               <div>
                 <label htmlFor="prof-income" className="block text-sm font-semibold text-slate-800 mb-1.5">
                   Annual Family Income (Rs.)
@@ -533,7 +527,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 />
               </div>
 
-              {/* Previous Marks % */}
               <div>
                 <label htmlFor="prof-marks" className="block text-sm font-semibold text-slate-800 mb-1.5">
                   Previous Marks %
@@ -568,15 +561,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           </form>
         </section>
 
-        {/* SECTION B — CHECK ELIGIBILITY (Document Verification) */}
+        {/* SECTION B — DOCUMENT UPLOAD & CLOUD AI READER */}
         <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
           <div className="mb-6">
             <h2 className="text-xl font-bold text-slate-900">
-              Section B — Check Eligibility (Document Verification)
+              Section B — Check Eligibility (Upload Documents)
             </h2>
             <p className="mt-1 text-sm text-slate-600">
-              Upload clear images of your Marks Card and Income Certificate. Tesseract OCR checks
-              your name ({user.fullName}), subject pass marks, and income limit (Rs. 2.5 Lakhs).
+              Upload your Marks Card (including VTU SGPA or Kannada/English marksheets) and Income
+              Certificate. Our AI document reader extracts details cleanly without rejecting blurry
+              photos, and eligibility is checked from your Profile Details above.
             </p>
           </div>
 
@@ -584,13 +578,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             {/* Marks Card Upload */}
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col justify-between">
               <div>
-                <p className="text-sm font-semibold text-slate-900">1. Upload Marks Card (Image)</p>
-                <p className="mt-0.5 text-xs text-slate-500">JPG or PNG image of latest marks card</p>
+                <p className="text-sm font-semibold text-slate-900">1. Upload Marks Card</p>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  English or Kannada · Image or PDF (VTU SGPA, SSLC, PUC, Degree)
+                </p>
 
                 <input
                   ref={marksInputRef}
                   type="file"
-                  accept="image/*"
+                  accept="image/*,.pdf"
                   className="hidden"
                   onChange={handleMarksSelect}
                 />
@@ -614,7 +610,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                       />
                     )}
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-slate-800 truncate">{marksFile.name}</p>
+                      <p className="text-xs font-semibold text-slate-800 truncate">
+                        {marksFile.name}
+                      </p>
                       <p className="font-mono text-xs text-slate-500">
                         {Math.max(1, Math.round(marksFile.size / 1024))} KB
                       </p>
@@ -625,36 +623,49 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 {marksLoading && (
                   <div className="mt-3 flex items-center gap-2 text-xs font-semibold text-blue-700">
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Reading Marks Card with Tesseract OCR...</span>
+                    <span>Reading Marks Card with Cloud AI...</span>
+                  </div>
+                )}
+
+                {marksError && !marksLoading && (
+                  <div
+                    role="alert"
+                    className="mt-3 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs font-semibold text-red-700"
+                  >
+                    <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{marksError}</span>
                   </div>
                 )}
 
                 {marksResult && !marksLoading && (
                   <div className="mt-3 space-y-2.5">
                     <div
-                      role={marksResult.status === 'red' ? 'alert' : 'status'}
-                      className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs font-semibold ${
-                        marksResult.status === 'green'
-                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                          : 'border-red-200 bg-red-50 text-red-700'
-                      }`}
+                      role="status"
+                      className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-700"
                     >
-                      {marksResult.status === 'green' ? (
-                        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-                      ) : (
-                        <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                      )}
-                      <span>{marksResult.message}</span>
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>{marksResult.status}</span>
                     </div>
 
-                    <div className="rounded-lg border border-slate-200 bg-white p-3">
-                      <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 mb-1">
+                    <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-1.5 text-xs">
+                      <div className="flex items-center gap-1.5 font-semibold text-slate-800">
                         <FileText className="w-3.5 h-3.5 text-blue-700" />
-                        <span>AI Read Text</span>
+                        <span>AI Read Details</span>
                       </div>
-                      <p className="font-mono text-xs text-slate-600 break-words max-h-24 overflow-y-auto">
-                        {marksResult.aiReadText}
-                      </p>
+                      <div className="text-slate-600">
+                        <span className="font-medium text-slate-800">Type:</span>{' '}
+                        {marksResult.documentType}
+                      </div>
+                      <div className="text-slate-600">
+                        <span className="font-medium text-slate-800">Name:</span>{' '}
+                        {marksResult.name ?? 'null (not clear)'}
+                      </div>
+                      <div className="text-slate-600">
+                        <span className="font-medium text-slate-800">Marks / SGPA:</span>{' '}
+                        <span className="font-mono">
+                          {marksResult.marksOrIncome ?? 'null (not clear)'}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -664,17 +675,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             {/* Income Certificate Upload */}
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col justify-between">
               <div>
-                <p className="text-sm font-semibold text-slate-900">
-                  2. Upload Income Certificate (Image)
-                </p>
+                <p className="text-sm font-semibold text-slate-900">2. Upload Income Certificate</p>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  JPG or PNG image showing annual income &le; Rs. 2,50,000
+                  English or Kannada · Image or PDF
                 </p>
 
                 <input
                   ref={incomeInputRef}
                   type="file"
-                  accept="image/*"
+                  accept="image/*,.pdf"
                   className="hidden"
                   onChange={handleIncomeSelect}
                 />
@@ -713,36 +722,49 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 {incomeLoading && (
                   <div className="mt-3 flex items-center gap-2 text-xs font-semibold text-blue-700">
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Reading Income Certificate with Tesseract OCR...</span>
+                    <span>Reading Income Certificate with Cloud AI...</span>
+                  </div>
+                )}
+
+                {incomeError && !incomeLoading && (
+                  <div
+                    role="alert"
+                    className="mt-3 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs font-semibold text-red-700"
+                  >
+                    <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{incomeError}</span>
                   </div>
                 )}
 
                 {incomeResult && !incomeLoading && (
                   <div className="mt-3 space-y-2.5">
                     <div
-                      role={incomeResult.status === 'red' ? 'alert' : 'status'}
-                      className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs font-semibold ${
-                        incomeResult.status === 'green'
-                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                          : 'border-red-200 bg-red-50 text-red-700'
-                      }`}
+                      role="status"
+                      className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-700"
                     >
-                      {incomeResult.status === 'green' ? (
-                        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-                      ) : (
-                        <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                      )}
-                      <span>{incomeResult.message}</span>
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>{incomeResult.status}</span>
                     </div>
 
-                    <div className="rounded-lg border border-slate-200 bg-white p-3">
-                      <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 mb-1">
+                    <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-1.5 text-xs">
+                      <div className="flex items-center gap-1.5 font-semibold text-slate-800">
                         <FileText className="w-3.5 h-3.5 text-blue-700" />
-                        <span>AI Read Text</span>
+                        <span>AI Read Details</span>
                       </div>
-                      <p className="font-mono text-xs text-slate-600 break-words max-h-24 overflow-y-auto">
-                        {incomeResult.aiReadText}
-                      </p>
+                      <div className="text-slate-600">
+                        <span className="font-medium text-slate-800">Type:</span>{' '}
+                        {incomeResult.documentType}
+                      </div>
+                      <div className="text-slate-600">
+                        <span className="font-medium text-slate-800">Name:</span>{' '}
+                        {incomeResult.name ?? 'null (not clear)'}
+                      </div>
+                      <div className="text-slate-600">
+                        <span className="font-medium text-slate-800">Income Amount:</span>{' '}
+                        <span className="font-mono">
+                          {incomeResult.marksOrIncome ?? 'null (not clear)'}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -762,33 +784,30 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
           <div className="mt-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <p className="text-xs text-slate-500">
-              Eligible schemes unlock automatically once both uploaded certificates pass.
+              Eligibility is determined from your saved Profile Details once both documents are
+              uploaded.
             </p>
             <button
               type="button"
-              onClick={() => void handleCheckEligibility()}
-              disabled={checkingAll || marksLoading || incomeLoading}
+              onClick={handleCheckEligibility}
+              disabled={marksLoading || incomeLoading}
               className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-blue-700 px-6 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
             >
-              {(checkingAll || marksLoading || incomeLoading) && (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              )}
+              {(marksLoading || incomeLoading) && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>Check Eligibility</span>
             </button>
           </div>
         </section>
 
-        {/* SECTION C — ELIGIBLE SCHEMES (Shown ONLY if both documents are GREEN) */}
-        {bothDocumentsGreen && (
+        {/* SECTION C — ELIGIBLE SCHEMES */}
+        {isEligible && (
           <section className="bg-white border border-emerald-200 rounded-xl p-6 sm:p-8">
-            <div className="flex items-start gap-3 mb-6">
+            <div className="flex items-start gap-3 mb-5">
               <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0 mt-0.5" />
               <div>
-                <h2 className="text-xl font-bold text-slate-900">
-                  Section C — Eligible Schemes
-                </h2>
+                <h2 className="text-xl font-bold text-slate-900">Section C — Eligible Schemes</h2>
                 <p className="mt-1 text-sm text-emerald-700 font-medium">
-                  Eligible! Both Marks Card and Income Certificate verified successfully.
+                  Eligible based on your Profile Details ({eligibilityReasons.join(' · ')}).
                 </p>
               </div>
             </div>
