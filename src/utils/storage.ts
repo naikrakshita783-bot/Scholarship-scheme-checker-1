@@ -18,10 +18,20 @@ export function createEmptyProfile(): StudentProfile {
   };
 }
 
+const LEGACY_EDUCATION_MAP: Record<string, StudentProfile['education']> = {
+  '10th/SSLC': 'SSLC',
+  'PUC/12th': 'PUC',
+  'Graduation (BCA/B.Com/BBA/BA)': 'B.Com',
+  'Post-Graduation': 'M.Tech',
+  PhD: 'M.Tech',
+};
+
 function sanitizeUser(raw: Partial<UserAccount>): UserAccount {
   const email = String(raw.email || '').trim().toLowerCase();
   const profileRaw = (raw.profile && typeof raw.profile === 'object' ? raw.profile : {}) as Partial<StudentProfile>;
   const empty = createEmptyProfile();
+  const rawEdu = String(profileRaw.education ?? empty.education);
+  const normalizedEdu = (LEGACY_EDUCATION_MAP[rawEdu] ?? rawEdu) as StudentProfile['education'];
 
   return {
     id: String(raw.id || `usr_${Date.now()}`),
@@ -32,7 +42,7 @@ function sanitizeUser(raw: Partial<UserAccount>): UserAccount {
     profile: {
       dob: String(profileRaw.dob ?? empty.dob),
       age: typeof profileRaw.age === 'number' ? profileRaw.age : null,
-      education: (profileRaw.education ?? empty.education) as StudentProfile['education'],
+      education: normalizedEdu,
       state: String(profileRaw.state || empty.state),
       district: String(profileRaw.district || empty.district),
       pinCode: String(profileRaw.pinCode || empty.pinCode).replace(/\D/g, '').slice(0, 6),

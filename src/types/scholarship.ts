@@ -1,10 +1,17 @@
 export type EducationLevel =
-  | '10th/SSLC'
-  | 'PUC/12th'
+  | 'B.E. - Bachelor of Engineering'
+  | 'B.Tech - Bachelor of Technology'
+  | 'M.Tech'
+  | 'M.E.'
   | 'Diploma'
-  | 'Graduation (BCA/B.Com/BBA/BA)'
-  | 'Post-Graduation'
-  | 'PhD';
+  | 'SSLC'
+  | 'PUC'
+  | 'B.Sc'
+  | 'B.Com'
+  | 'B.A'
+  | 'MBA'
+  | 'MCA'
+  | 'ITI';
 
 export type CasteCategory = 'General' | 'OBC' | 'SC' | 'ST' | 'EWS';
 
@@ -32,45 +39,52 @@ export interface UserAccount {
   updatedAt: string;
 }
 
-export interface DocumentReadResult {
-  documentType: string;
-  name: string | null;
-  marksOrIncome: string | null;
-  status: 'Uploaded Successfully';
-}
-
-export interface VerificationResult {
-  status: 'green' | 'red';
-  message: string;
-  aiReadText: string;
-  detectedIncome?: number | null;
-}
-
-export interface OfficialScheme {
-  id: string;
-  name: string;
-  amount: string;
-  lastDate: string;
-  portalUrl: string;
-  portalLabel: string;
-}
-
 export const EDUCATION_OPTIONS: EducationLevel[] = [
-  '10th/SSLC',
-  'PUC/12th',
+  'SSLC',
+  'PUC',
   'Diploma',
-  'Graduation (BCA/B.Com/BBA/BA)',
-  'Post-Graduation',
-  'PhD',
+  'B.E. - Bachelor of Engineering',
+  'B.Tech - Bachelor of Technology',
+  'M.Tech',
+  'M.E.',
+  'B.Sc',
+  'B.Com',
+  'B.A',
+  'MBA',
+  'MCA',
+  'ITI',
 ];
 
 export const EDUCATION_AGE_RANGES: Record<EducationLevel, { min: number; max: number }> = {
-  '10th/SSLC': { min: 14, max: 16 },
-  'PUC/12th': { min: 16, max: 18 },
-  Diploma: { min: 16, max: 20 },
-  'Graduation (BCA/B.Com/BBA/BA)': { min: 17, max: 22 },
-  'Post-Graduation': { min: 21, max: 26 },
-  PhD: { min: 23, max: 35 },
+  'B.E. - Bachelor of Engineering': { min: 17, max: 25 },
+  'B.Tech - Bachelor of Technology': { min: 17, max: 25 },
+  'M.Tech': { min: 20, max: 30 },
+  'M.E.': { min: 20, max: 30 },
+  Diploma: { min: 16, max: 24 },
+  SSLC: { min: 14, max: 18 },
+  PUC: { min: 16, max: 20 },
+  'B.Sc': { min: 17, max: 24 },
+  'B.Com': { min: 17, max: 24 },
+  'B.A': { min: 17, max: 24 },
+  MBA: { min: 20, max: 32 },
+  MCA: { min: 20, max: 32 },
+  ITI: { min: 15, max: 25 },
+};
+
+export const EDUCATION_TO_SCHEME_COURSES: Record<EducationLevel, string[]> = {
+  'B.E. - Bachelor of Engineering': ['Engineering / B.Tech', 'Undergraduate (UG)'],
+  'B.Tech - Bachelor of Technology': ['Engineering / B.Tech', 'Undergraduate (UG)'],
+  'M.Tech': ['Engineering / B.Tech', 'Postgraduate (PG)'],
+  'M.E.': ['Engineering / B.Tech', 'Postgraduate (PG)'],
+  Diploma: ['Diploma'],
+  SSLC: ['High School (10th)'],
+  PUC: ['Higher Secondary (12th)'],
+  'B.Sc': ['Undergraduate (UG)'],
+  'B.Com': ['Undergraduate (UG)'],
+  'B.A': ['Undergraduate (UG)'],
+  MBA: ['Postgraduate (PG)'],
+  MCA: ['Postgraduate (PG)'],
+  ITI: ['Diploma', 'High School (10th)'],
 };
 
 export const CASTE_OPTIONS: CasteCategory[] = ['General', 'OBC', 'SC', 'ST', 'EWS'];
@@ -171,31 +185,4 @@ export const INDIAN_STATES: string[] = [
   'Telangana',
   'Uttar Pradesh',
   'West Bengal',
-];
-
-export const OFFICIAL_SCHEMES: OfficialScheme[] = [
-  {
-    id: 'post-matric-ka',
-    name: 'Post-Matric Scholarship Karnataka',
-    amount: 'Rs.10000/Year',
-    lastDate: '31 Oct 2026',
-    portalUrl: 'https://ssp.karnataka.gov.in',
-    portalLabel: 'ssp.karnataka.gov.in',
-  },
-  {
-    id: 'nsp-merit',
-    name: 'NSP Merit Scholarship',
-    amount: 'Rs.12000/Year',
-    lastDate: '15 Nov 2026',
-    portalUrl: 'https://scholarships.gov.in',
-    portalLabel: 'scholarships.gov.in',
-  },
-  {
-    id: 'vidyasiri-ka',
-    name: 'Vidyasiri Scholarship',
-    amount: 'Rs.8000/Year',
-    lastDate: '30 Nov 2026',
-    portalUrl: 'https://ssp.karnataka.gov.in',
-    portalLabel: 'ssp.karnataka.gov.in',
-  },
 ];

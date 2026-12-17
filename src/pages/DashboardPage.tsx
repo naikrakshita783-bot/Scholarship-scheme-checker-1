@@ -3,10 +3,9 @@ import {
   AlertCircle,
   CheckCircle2,
   ExternalLink,
-  FileText,
-  Loader2,
   LogOut,
   ShieldCheck,
+  Trash2,
   Upload,
   XCircle,
 } from 'lucide-react';
@@ -14,14 +13,13 @@ import {
   CASTE_OPTIONS,
   EDUCATION_OPTIONS,
   INDIAN_STATES,
-  OFFICIAL_SCHEMES,
   STATE_DISTRICTS,
   type CasteCategory,
-  type DocumentReadResult,
   type EducationLevel,
   type StudentProfile,
   type UserAccount,
 } from '../types/scholarship';
+import type { ScholarshipScheme } from '../data/schemes';
 import { updateUserProfile } from '../utils/storage';
 import {
   calculateAgeFromDob,
@@ -32,7 +30,6 @@ import {
   validatePinForDistrict,
   validateProfileForSave,
 } from '../utils/validation';
-import { readDocumentWithCloudAI } from '../utils/ocrVerify';
 
 interface DashboardPageProps {
   user: UserAccount;
@@ -53,26 +50,22 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   const [profileError, setProfileError] = useState('');
   const [profileSavedMsg, setProfileSavedMsg] = useState('');
 
-  // Section B — Document Reader state
+  // Section B — Plain File Upload state (reference only, zero verification)
   const marksInputRef = useRef<HTMLInputElement | null>(null);
   const incomeInputRef = useRef<HTMLInputElement | null>(null);
 
   const [marksFile, setMarksFile] = useState<File | null>(null);
   const [marksPreview, setMarksPreview] = useState<string>('');
-  const [marksLoading, setMarksLoading] = useState(false);
-  const [marksError, setMarksError] = useState('');
-  const [marksResult, setMarksResult] = useState<DocumentReadResult | null>(null);
 
   const [incomeFile, setIncomeFile] = useState<File | null>(null);
   const [incomePreview, setIncomePreview] = useState<string>('');
-  const [incomeLoading, setIncomeLoading] = useState(false);
-  const [incomeError, setIncomeError] = useState('');
-  const [incomeResult, setIncomeResult] = useState<DocumentReadResult | null>(null);
 
-  // Separate Eligibility evaluation from Profile Details
+  // Section C — Profile-only Eligibility evaluation
   const [eligibilityError, setEligibilityError] = useState('');
   const [eligibilityReasons, setEligibilityReasons] = useState<string[]>([]);
+  const [matchedSchemes, setMatchedSchemes] = useState<ScholarshipScheme[]>([]);
   const [isEligible, setIsEligible] = useState(false);
+  const [isEngineeringResult, setIsEngineeringResult] = useState(false);
 
   const maxDobDate = useMemo(() => getMaxAllowedDobDate(), []);
   const computedAge = useMemo(() => calculateAgeFromDob(profile.dob), [profile.dob]);
@@ -134,48 +127,21 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     }
   };
 
-  const processMarksFile = async (file: File) => {
-    setMarksLoading(true);
-    setMarksError('');
-    try {
-      const res = await readDocumentWithCloudAI(file, 'Marks Card');
-      setMarksResult(res);
-    } catch (err) {
-      setMarksError(
-        err instanceof Error ? err.message : 'Unable to read Marks Card with Cloud AI.',
-      );
-    } finally {
-      setMarksLoading(false);
-    }
-  };
-
-  const processIncomeFile = async (file: File) => {
-    setIncomeLoading(true);
-    setIncomeError('');
-    try {
-      const res = await readDocumentWithCloudAI(file, 'Income Certificate');
-      setIncomeResult(res);
-    } catch (err) {
-      setIncomeError(
-        err instanceof Error ? err.message : 'Unable to read Income Certificate with Cloud AI.',
-      );
-    } finally {
-      setIncomeLoading(false);
-    }
-  };
-
   const handleMarksSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const picked = e.target.files?.[0];
     if (!picked) return;
     if (marksPreview) URL.revokeObjectURL(marksPreview);
     setMarksFile(picked);
     setMarksPreview(picked.type.startsWith('image/') ? URL.createObjectURL(picked) : '');
-    setMarksResult(null);
-    setMarksError('');
-    setIsEligible(false);
-    setEligibilityError('');
-    setEligibilityReasons([]);
-    void processMarksFile(picked);
+  };
+
+  const handleRemoveMarksFile = () => {
+    if (marksPreview) URL.revokeObjectURL(marksPreview);
+    setMarksFile(null);
+    setMarksPreview('');
+    if (marksInputRef.current) {
+      marksInputRef.current.value = '';
+    }
   };
 
   const handleIncomeSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -184,33 +150,30 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     if (incomePreview) URL.revokeObjectURL(incomePreview);
     setIncomeFile(picked);
     setIncomePreview(picked.type.startsWith('image/') ? URL.createObjectURL(picked) : '');
-    setIncomeResult(null);
-    setIncomeError('');
-    setIsEligible(false);
-    setEligibilityError('');
-    setEligibilityReasons([]);
-    void processIncomeFile(picked);
+  };
+
+  const handleRemoveIncomeFile = () => {
+    if (incomePreview) URL.revokeObjectURL(incomePreview);
+    setIncomeFile(null);
+    setIncomePreview('');
+    if (incomeInputRef.current) {
+      incomeInputRef.current.value = '';
+    }
   };
 
   const handleCheckEligibility = () => {
     setEligibilityError('');
     setEligibilityReasons([]);
+    setMatchedSchemes([]);
     setIsEligible(false);
-
-    if (!marksFile || marksResult?.status !== 'Uploaded Successfully') {
-      setEligibilityError('Please upload your Marks Card first.');
-      return;
-    }
-    if (!incomeFile || incomeResult?.status !== 'Uploaded Successfully') {
-      setEligibilityError('Please upload your Income Certificate first.');
-      return;
-    }
+    setIsEngineeringResult(false);
 
     const currentProfile: StudentProfile = {
       ...profile,
       age: computedAge,
       pinCode: profile.pinCode.replace(/\D/g, '').slice(0, 6),
     };
+
     const outcome = evaluateEligibilityFromProfile(currentProfile);
     if (!outcome.eligible) {
       setEligibilityError(outcome.reasons.join(' '));
@@ -218,6 +181,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     }
 
     setEligibilityReasons(outcome.reasons);
+    setMatchedSchemes(outcome.matchedSchemes);
+    setIsEngineeringResult(outcome.isEngineering);
     setIsEligible(true);
   };
 
@@ -275,8 +240,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           <div className="mb-6">
             <h2 className="text-xl font-bold text-slate-900">Section A — My Profile</h2>
             <p className="mt-1 text-sm text-slate-600">
-              Fill your profile details below. Scholarship eligibility is decided from these
-              profile details.
+              Fill your profile details below. Scholarship eligibility is checked from your
+              Category, Income, Marks, State, and Education.
             </p>
           </div>
 
@@ -561,16 +526,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           </form>
         </section>
 
-        {/* SECTION B — DOCUMENT UPLOAD & CLOUD AI READER */}
+        {/* SECTION B — FILE UPLOAD (REFERENCE ONLY) & CHECK ELIGIBILITY */}
         <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
           <div className="mb-6">
             <h2 className="text-xl font-bold text-slate-900">
               Section B — Check Eligibility (Upload Documents)
             </h2>
             <p className="mt-1 text-sm text-slate-600">
-              Upload your Marks Card (including VTU SGPA or Kannada/English marksheets) and Income
-              Certificate. Our AI document reader extracts details cleanly without rejecting blurry
-              photos, and eligibility is checked from your Profile Details above.
+              Attach your Marks Card and Income Certificate for reference. Eligibility is checked
+              only from your Profile Details above.
             </p>
           </div>
 
@@ -578,9 +542,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             {/* Marks Card Upload */}
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col justify-between">
               <div>
-                <p className="text-sm font-semibold text-slate-900">1. Upload Marks Card</p>
+                <p className="text-sm font-semibold text-slate-900">1. Marks Card</p>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  English or Kannada · Image or PDF (VTU SGPA, SSLC, PUC, Degree)
+                  Image or PDF (for reference only)
                 </p>
 
                 <input
@@ -601,71 +565,32 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 </button>
 
                 {marksFile && (
-                  <div className="mt-3 flex items-center gap-3">
-                    {marksPreview && (
-                      <img
-                        src={marksPreview}
-                        alt="Uploaded Marks Card preview"
-                        className="w-12 h-12 rounded-md object-cover border border-slate-200 shrink-0"
-                      />
-                    )}
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-slate-800 truncate">
-                        {marksFile.name}
-                      </p>
-                      <p className="font-mono text-xs text-slate-500">
-                        {Math.max(1, Math.round(marksFile.size / 1024))} KB
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {marksLoading && (
-                  <div className="mt-3 flex items-center gap-2 text-xs font-semibold text-blue-700">
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Reading Marks Card with Cloud AI...</span>
-                  </div>
-                )}
-
-                {marksError && !marksLoading && (
-                  <div
-                    role="alert"
-                    className="mt-3 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs font-semibold text-red-700"
-                  >
-                    <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                    <span>{marksError}</span>
-                  </div>
-                )}
-
-                {marksResult && !marksLoading && (
                   <div className="mt-3 space-y-2.5">
                     <div
                       role="status"
-                      className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-700"
+                      className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-700"
                     >
-                      <CheckCircle2 className="w-4 h-4 shrink-0" />
-                      <span>{marksResult.status}</span>
-                    </div>
+                      <div className="flex items-center gap-2 min-w-0">
+                        {marksPreview ? (
+                          <img
+                            src={marksPreview}
+                            alt="Uploaded Marks Card preview"
+                            className="w-8 h-8 rounded object-cover border border-emerald-200 shrink-0"
+                          />
+                        ) : (
+                          <CheckCircle2 className="w-4 h-4 shrink-0" />
+                        )}
+                        <span className="truncate">File Uploaded · {marksFile.name}</span>
+                      </div>
 
-                    <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-1.5 text-xs">
-                      <div className="flex items-center gap-1.5 font-semibold text-slate-800">
-                        <FileText className="w-3.5 h-3.5 text-blue-700" />
-                        <span>AI Read Details</span>
-                      </div>
-                      <div className="text-slate-600">
-                        <span className="font-medium text-slate-800">Type:</span>{' '}
-                        {marksResult.documentType}
-                      </div>
-                      <div className="text-slate-600">
-                        <span className="font-medium text-slate-800">Name:</span>{' '}
-                        {marksResult.name ?? 'null (not clear)'}
-                      </div>
-                      <div className="text-slate-600">
-                        <span className="font-medium text-slate-800">Marks / SGPA:</span>{' '}
-                        <span className="font-mono">
-                          {marksResult.marksOrIncome ?? 'null (not clear)'}
-                        </span>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={handleRemoveMarksFile}
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Remove File</span>
+                      </button>
                     </div>
                   </div>
                 )}
@@ -675,9 +600,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             {/* Income Certificate Upload */}
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col justify-between">
               <div>
-                <p className="text-sm font-semibold text-slate-900">2. Upload Income Certificate</p>
+                <p className="text-sm font-semibold text-slate-900">2. Income Certificate</p>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  English or Kannada · Image or PDF
+                  Image or PDF (for reference only)
                 </p>
 
                 <input
@@ -700,71 +625,32 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 </button>
 
                 {incomeFile && (
-                  <div className="mt-3 flex items-center gap-3">
-                    {incomePreview && (
-                      <img
-                        src={incomePreview}
-                        alt="Uploaded Income Certificate preview"
-                        className="w-12 h-12 rounded-md object-cover border border-slate-200 shrink-0"
-                      />
-                    )}
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-slate-800 truncate">
-                        {incomeFile.name}
-                      </p>
-                      <p className="font-mono text-xs text-slate-500">
-                        {Math.max(1, Math.round(incomeFile.size / 1024))} KB
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {incomeLoading && (
-                  <div className="mt-3 flex items-center gap-2 text-xs font-semibold text-blue-700">
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Reading Income Certificate with Cloud AI...</span>
-                  </div>
-                )}
-
-                {incomeError && !incomeLoading && (
-                  <div
-                    role="alert"
-                    className="mt-3 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs font-semibold text-red-700"
-                  >
-                    <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                    <span>{incomeError}</span>
-                  </div>
-                )}
-
-                {incomeResult && !incomeLoading && (
                   <div className="mt-3 space-y-2.5">
                     <div
                       role="status"
-                      className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-700"
+                      className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-700"
                     >
-                      <CheckCircle2 className="w-4 h-4 shrink-0" />
-                      <span>{incomeResult.status}</span>
-                    </div>
+                      <div className="flex items-center gap-2 min-w-0">
+                        {incomePreview ? (
+                          <img
+                            src={incomePreview}
+                            alt="Uploaded Income Certificate preview"
+                            className="w-8 h-8 rounded object-cover border border-emerald-200 shrink-0"
+                          />
+                        ) : (
+                          <CheckCircle2 className="w-4 h-4 shrink-0" />
+                        )}
+                        <span className="truncate">File Uploaded · {incomeFile.name}</span>
+                      </div>
 
-                    <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-1.5 text-xs">
-                      <div className="flex items-center gap-1.5 font-semibold text-slate-800">
-                        <FileText className="w-3.5 h-3.5 text-blue-700" />
-                        <span>AI Read Details</span>
-                      </div>
-                      <div className="text-slate-600">
-                        <span className="font-medium text-slate-800">Type:</span>{' '}
-                        {incomeResult.documentType}
-                      </div>
-                      <div className="text-slate-600">
-                        <span className="font-medium text-slate-800">Name:</span>{' '}
-                        {incomeResult.name ?? 'null (not clear)'}
-                      </div>
-                      <div className="text-slate-600">
-                        <span className="font-medium text-slate-800">Income Amount:</span>{' '}
-                        <span className="font-mono">
-                          {incomeResult.marksOrIncome ?? 'null (not clear)'}
-                        </span>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={handleRemoveIncomeFile}
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Remove File</span>
+                      </button>
                     </div>
                   </div>
                 )}
@@ -784,16 +670,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
           <div className="mt-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <p className="text-xs text-slate-500">
-              Eligibility is determined from your saved Profile Details once both documents are
-              uploaded.
+              Eligibility is checked from your Profile Details: Category, Income, Marks, State, and
+              Education.
             </p>
             <button
               type="button"
               onClick={handleCheckEligibility}
-              disabled={marksLoading || incomeLoading}
-              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-blue-700 px-6 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-blue-700 px-6 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0"
             >
-              {(marksLoading || incomeLoading) && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>Check Eligibility</span>
             </button>
           </div>
@@ -805,36 +689,48 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             <div className="flex items-start gap-3 mb-5">
               <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0 mt-0.5" />
               <div>
-                <h2 className="text-xl font-bold text-slate-900">Section C — Eligible Schemes</h2>
+                <h2 className="text-xl font-bold text-slate-900">
+                  Section C — Eligible ({matchedSchemes.length}{' '}
+                  {matchedSchemes.length === 1 ? 'Scheme' : 'Schemes'} Found)
+                </h2>
                 <p className="mt-1 text-sm text-emerald-700 font-medium">
-                  Eligible based on your Profile Details ({eligibilityReasons.join(' · ')}).
+                  Eligible based on Profile Details ({eligibilityReasons.join(' · ')}).
+                  {isEngineeringResult ? ' Showing Engineering & Higher Education scholarships.' : ''}
                 </p>
               </div>
             </div>
 
             <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden">
-              {OFFICIAL_SCHEMES.map((scheme, index) => (
+              {matchedSchemes.map((scheme, index) => (
                 <div
                   key={scheme.id}
                   className="p-4 sm:p-5 bg-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
                 >
                   <div>
-                    <h3 className="text-base font-bold text-slate-900">
-                      {index + 1}. {scheme.name}
-                    </h3>
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-600">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-base font-bold text-slate-900">
+                        {index + 1}. {scheme.name}
+                      </h3>
+                      <span className="text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded px-2 py-0.5">
+                        {scheme.provider}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-slate-600">{scheme.description}</p>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-slate-600">
                       <span className="font-mono font-semibold text-emerald-700">
                         {scheme.amount}
                       </span>
                       <span aria-hidden="true">·</span>
                       <span>Last Date: {scheme.lastDate}</span>
                       <span aria-hidden="true">·</span>
-                      <span className="font-mono text-xs text-slate-500">{scheme.portalLabel}</span>
+                      <span className="font-mono text-xs text-slate-500">
+                        Max Income: Rs. {scheme.eligibility.maxIncome.toLocaleString('en-IN')}
+                      </span>
                     </div>
                   </div>
 
                   <a
-                    href={scheme.portalUrl}
+                    href={scheme.officialWebsite}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0"

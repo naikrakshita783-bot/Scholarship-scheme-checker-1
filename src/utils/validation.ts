@@ -1,9 +1,11 @@
 import {
   EDUCATION_AGE_RANGES,
+  EDUCATION_TO_SCHEME_COURSES,
   KARNATAKA_PIN_PREFIXES,
   type EducationLevel,
   type StudentProfile,
 } from '../types/scholarship';
+import { REAL_SCHEMES, type ScholarshipScheme } from '../data/schemes';
 
 const BLOCKED_DUMMY_MOBILES = new Set(['0000000000', '1111111111', '1234567890']);
 
@@ -172,46 +174,148 @@ export function validateProfileForSave(profile: StudentProfile): string | null {
   return null;
 }
 
-export function evaluateEligibilityFromProfile(profile: StudentProfile): {
+const ENGINEERING_EDUCATION_LEVELS = new Set<EducationLevel>([
+  'B.E. - Bachelor of Engineering',
+  'B.Tech - Bachelor of Technology',
+  'M.Tech',
+  'M.E.',
+]);
+
+export function isEngineeringEducation(education: EducationLevel | ''): boolean {
+  return Boolean(education && ENGINEERING_EDUCATION_LEVELS.has(education));
+}
+
+export interface ProfileEligibilityOutcome {
   eligible: boolean;
   reasons: string[];
-} {
-  const profileErr = validateProfileForSave(profile);
-  if (profileErr) {
+  matchedSchemes: ScholarshipScheme[];
+  isEngineering: boolean;
+}
+
+export function evaluateEligibilityFromProfile(profile: StudentProfile): ProfileEligibilityOutcome {
+  if (!profile.education) {
     return {
       eligible: false,
-      reasons: [`Please complete Section A (My Profile) first: ${profileErr}`],
+      reasons: ['Please select your Education in My Profile first.'],
+      matchedSchemes: [],
+      isEngineering: false,
     };
   }
 
-  const income = Number(profile.annualIncome);
-  const marks = Number(profile.previousMarks);
-  const failures: string[] = [];
-
-  if (income > 250000) {
-    failures.push(
-      `Annual Family Income (Rs. ${income.toLocaleString('en-IN')}) exceeds the Rs. 2,50,000 limit.`,
-    );
-  }
-  if (marks < 35) {
-    failures.push(`Previous Marks (${marks}%) must be at least 35% to qualify.`);
-  }
-
-  if (failures.length > 0) {
+  const incomeNum = Number(profile.annualIncome);
+  if (profile.annualIncome.trim() === '' || Number.isNaN(incomeNum) || incomeNum < 0) {
     return {
       eligible: false,
-      reasons: failures,
+      reasons: ['Please enter a valid Annual Family Income in My Profile first.'],
+      matchedSchemes: [],
+      isEngineering: false,
+    };
+  }
+
+  const marksNum = Number(profile.previousMarks);
+  if (
+    profile.previousMarks.trim() === '' ||
+    Number.isNaN(marksNum) ||
+    marksNum < 0 ||
+    marksNum > 100
+  ) {
+    return {
+      eligible: false,
+      reasons: ['Please enter valid Previous Marks % (0-100) in My Profile first.'],
+      matchedSchemes: [],
+      isEngineering: false,
+    };
+  }
+
+  const income = incomeNum;
+  const marks = marksNum;
+  const normState = (profile.state || 'Karnataka').trim().toLowerCase();
+  const normCaste = (profile.casteCategory || 'General').trim().toLowerCase();
+  const targetCourses = EDUCATION_TO_SCHEME_COURSES[profile.education] || [];
+  const normTargetCourses = targetCourses.map((c) => c.toLowerCase());
+  const isEngineering = isEngineeringEducation(profile.education);
+
+  const matchedSchemes = REAL_SCHEMES.filter((scheme) => {
+    if (scheme.disabilityRequired) return false;
+    // Skip female-only schemes when profile does not capture gender
+    const isFemaleOnly =
+      scheme.eligibility.genders.length === 1 &&
+      scheme.eligibility.genders[0].toLowerCase() === 'female';
+    if (isFemaleOnly) return false;
+
+    const schemeStates = scheme.states.map((s) => s.toLowerCase());
+    const stateMatch = schemeStates.includes('all india') || schemeStates.includes(normState);
+    if (!stateMatch) return false;
+
+    const casteMatch = scheme.eligibility.castes.some((c) => {
+      const lc = c.toLowerCase();
+      return lc === 'all' || lc === normCaste;
+    });
+    if (!casteMatch) return false;
+
+    if (income > scheme.eligibility.maxIncome) return false;
+    if (marks < scheme.eligibility.minMarks) return false;
+
+    const courseMatch = scheme.eligibility.courses.some(
+      (c) => c.toLowerCase() === 'all' || normTargetCourses.includes(c.toLowerCase()),
+    );
+    return courseMatch;
+  }).sort((a, b) => {
+    if (isEngineering) {
+      const aDedicatedEng =
+        a.eligibility.courses.includes('Engineering / B.Tech') &&
+        !a.eligibility.courses.includes('Undergraduate (UG)')
+          ? 1
+          : 0;
+      const bDedicatedEng =
+        b.eligibility.courses.includes('Engineering / B.Tech') &&
+        !b.eligibility.courses.includes('Undergraduate (UG)')
+          ? 1
+          : 0;
+      if (aDedicatedEng !== bDedicatedEng) return bDedicatedEng - aDedicatedEng;
+
+      const aEng = a.eligibility.courses.includes('Engineering / B.Tech') ? 1 : 0;
+      const bEng = b.eligibility.courses.includes('Engineering / B.Tech') ? 1 : 0;
+      if (aEng !== bEng) return bEng - aEng;
+    }
+    return b.numericAmount - a.numericAmount;
+  });
+
+  if (matchedSchemes.length === 0) {
+    const reasons: string[] = [];
+    if (income > 400000) {
+      reasons.push(
+        `No scholarships matched Annual Family Income Rs. ${income.toLocaleString('en-IN')} for ${profile.casteCategory} in ${profile.state}.`,
+      );
+    } else if (marks < 45) {
+      reasons.push(
+        `No scholarships matched Previous Marks ${marks}% (most schemes require 45%+).`,
+      );
+    } else {
+      reasons.push(
+        `No schemes matched your combination of ${profile.education}, ${profile.casteCategory}, Income Rs. ${income.toLocaleString('en-IN')}, Marks ${marks}% in ${profile.state}.`,
+      );
+    }
+    return {
+      eligible: false,
+      reasons,
+      matchedSchemes: [],
+      isEngineering,
     };
   }
 
   return {
     eligible: true,
     reasons: [
+      `State: ${profile.state}`,
+      `Education: ${profile.education}`,
+      `Category: ${profile.casteCategory}`,
       `Income: Rs. ${income.toLocaleString('en-IN')}`,
       `Marks: ${marks}%`,
-      `Category: ${profile.casteCategory}`,
-      `State: ${profile.state}`,
     ],
+    matchedSchemes,
+    isEngineering,
   };
 }
+
 

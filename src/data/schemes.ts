@@ -401,6 +401,69 @@ export const REAL_SCHEMES: ScholarshipScheme[] = [
     lastDate: 'Check official portal',
     documentsRequired: ['Aadhaar Card', 'Income Certificate (<= Rs. 4.5L)', 'Marks Card', 'Admission Letter', 'Vidya Lakshmi Portal Form']
   },
+  {
+    id: 'central-aicte-swanath',
+    name: 'AICTE Swanath Scholarship Scheme (B.E. / B.Tech / Diploma)',
+    provider: 'Central',
+    categoryGroup: 'Central',
+    states: ['All India'],
+    officialWebsite: 'https://www.aicte-india.org/schemes/students-development-schemes/Swanath',
+    amount: 'Rs. 50,000/year',
+    numericAmount: 50000,
+    description: 'AICTE technical education scholarship providing Rs. 50,000/year for eligible B.E., B.Tech, and Engineering Diploma students.',
+    eligibility: {
+      minMarks: 45,
+      maxIncome: 800000,
+      castes: ['All'],
+      genders: ['Male', 'Female', 'Other'],
+      courses: ['Engineering / B.Tech', 'Diploma'],
+      domicile: 'All India'
+    },
+    lastDate: 'Check official portal',
+    documentsRequired: ['Aadhaar Card', 'AICTE Institution Bonafide', 'Income Certificate (<= Rs. 8L)', 'Marks Card']
+  },
+  {
+    id: 'private-ffe-engineering',
+    name: 'Foundation For Excellence (FFE) Engineering Scholarship',
+    provider: 'Private',
+    categoryGroup: 'Private',
+    states: ['All India'],
+    officialWebsite: 'https://ffe.org/scholarships/',
+    amount: 'Rs. 50,000/year',
+    numericAmount: 50000,
+    description: 'Merit-cum-means scholarship specifically for bright students pursuing B.E. or B.Tech engineering degrees across India.',
+    eligibility: {
+      minMarks: 70,
+      maxIncome: 300000,
+      castes: ['All'],
+      genders: ['Male', 'Female', 'Other'],
+      courses: ['Engineering / B.Tech'],
+      domicile: 'All India'
+    },
+    lastDate: 'Check official portal',
+    documentsRequired: ['Aadhaar Card', 'Class 12 Marks Card (min 70%)', 'Family Income Certificate (<= Rs. 3L)', 'B.E./B.Tech Admission Letter']
+  },
+  {
+    id: 'private-nsf-engineering',
+    name: 'North South Foundation (NSF) Engineering Scholarship',
+    provider: 'Private',
+    categoryGroup: 'Private',
+    states: ['All India'],
+    officialWebsite: 'https://www.northsouth.org/public/IndiaScholarships/CollegeScholarships',
+    amount: 'Rs. 30,000/year',
+    numericAmount: 30000,
+    description: 'Need-based merit scholarship supporting undergraduate engineering (B.E. / B.Tech) students from low-income families.',
+    eligibility: {
+      minMarks: 75,
+      maxIncome: 250000,
+      castes: ['All'],
+      genders: ['Male', 'Female', 'Other'],
+      courses: ['Engineering / B.Tech'],
+      domicile: 'All India'
+    },
+    lastDate: 'Check official portal',
+    documentsRequired: ['Aadhaar Card', 'Class 12 Marks Card', 'Income Certificate', 'Engineering College Admission Receipt']
+  },
 
   // =========================================================================
   // 2. PRIVATE SCHEMES (10) — states: ["All India"]
