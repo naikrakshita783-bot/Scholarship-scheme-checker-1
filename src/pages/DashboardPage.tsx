@@ -3,6 +3,7 @@ import {
   AlertCircle,
   CheckCircle2,
   ExternalLink,
+  Loader2,
   LogOut,
   ShieldCheck,
   Trash2,
@@ -30,6 +31,13 @@ import {
   validatePinForDistrict,
   validateProfileForSave,
 } from '../utils/validation';
+import {
+  compareIncomeWithProfile,
+  compareMarksWithProfile,
+  extractDocumentTextWithOcr,
+  extractIncomeNumberFromOcr,
+  extractMarksPercentageFromOcr,
+} from '../utils/ocrNumbers';
 
 interface DashboardPageProps {
   user: UserAccount;
@@ -50,17 +58,23 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   const [profileError, setProfileError] = useState('');
   const [profileSavedMsg, setProfileSavedMsg] = useState('');
 
-  // Section B — Plain File Upload state (reference only, zero verification)
+  // Section B — OCR Number Verification state (client-side OCR only, zero Cloud AI)
   const marksInputRef = useRef<HTMLInputElement | null>(null);
   const incomeInputRef = useRef<HTMLInputElement | null>(null);
 
   const [marksFile, setMarksFile] = useState<File | null>(null);
   const [marksPreview, setMarksPreview] = useState<string>('');
+  const [marksLoading, setMarksLoading] = useState(false);
+  const [marksOcrError, setMarksOcrError] = useState('');
+  const [extractedMarks, setExtractedMarks] = useState<number | null>(null);
 
   const [incomeFile, setIncomeFile] = useState<File | null>(null);
   const [incomePreview, setIncomePreview] = useState<string>('');
+  const [incomeLoading, setIncomeLoading] = useState(false);
+  const [incomeOcrError, setIncomeOcrError] = useState('');
+  const [extractedIncome, setExtractedIncome] = useState<number | null>(null);
 
-  // Section C — Profile-only Eligibility evaluation
+  // Section C — Profile Eligibility results
   const [eligibilityError, setEligibilityError] = useState('');
   const [eligibilityReasons, setEligibilityReasons] = useState<string[]>([]);
   const [matchedSchemes, setMatchedSchemes] = useState<ScholarshipScheme[]>([]);
@@ -90,6 +104,31 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     return validatePinForDistrict(profile.pinCode, profile.state, profile.district);
   }, [profile.pinCode, profile.state, profile.district]);
 
+  // Reactive comparison against current Profile Form Income & Marks %
+  const incomeVerification = useMemo(() => {
+    if (!incomeFile || incomeLoading || incomeOcrError) return null;
+    return compareIncomeWithProfile(extractedIncome, profile.annualIncome);
+  }, [incomeFile, incomeLoading, incomeOcrError, extractedIncome, profile.annualIncome]);
+
+  const marksVerification = useMemo(() => {
+    if (!marksFile || marksLoading || marksOcrError) return null;
+    return compareMarksWithProfile(extractedMarks, profile.previousMarks);
+  }, [marksFile, marksLoading, marksOcrError, extractedMarks, profile.previousMarks]);
+
+  const canCheckEligibility =
+    !marksLoading &&
+    !incomeLoading &&
+    incomeVerification?.status === 'verified' &&
+    marksVerification?.status === 'verified';
+
+  const resetEligibilityResult = () => {
+    setIsEligible(false);
+    setEligibilityError('');
+    setEligibilityReasons([]);
+    setMatchedSchemes([]);
+    setIsEngineeringResult(false);
+  };
+
   const handleStateChange = (newState: string) => {
     setProfile((prev) => ({
       ...prev,
@@ -98,6 +137,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     }));
     setProfileError('');
     setProfileSavedMsg('');
+    resetEligibilityResult();
   };
 
   const handleSaveProfile = (e: React.FormEvent) => {
@@ -127,21 +167,61 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     }
   };
 
+  const runMarksOcr = async (file: File) => {
+    setMarksLoading(true);
+    setMarksOcrError('');
+    setExtractedMarks(null);
+    try {
+      const text = await extractDocumentTextWithOcr(file);
+      const pct = extractMarksPercentageFromOcr(text);
+      setExtractedMarks(pct);
+    } catch (err) {
+      setMarksOcrError(
+        err instanceof Error ? err.message : 'Unable to scan Marks Card with OCR.',
+      );
+    } finally {
+      setMarksLoading(false);
+    }
+  };
+
+  const runIncomeOcr = async (file: File) => {
+    setIncomeLoading(true);
+    setIncomeOcrError('');
+    setExtractedIncome(null);
+    try {
+      const text = await extractDocumentTextWithOcr(file);
+      const amount = extractIncomeNumberFromOcr(text);
+      setExtractedIncome(amount);
+    } catch (err) {
+      setIncomeOcrError(
+        err instanceof Error ? err.message : 'Unable to scan Income Certificate with OCR.',
+      );
+    } finally {
+      setIncomeLoading(false);
+    }
+  };
+
   const handleMarksSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const picked = e.target.files?.[0];
     if (!picked) return;
     if (marksPreview) URL.revokeObjectURL(marksPreview);
     setMarksFile(picked);
     setMarksPreview(picked.type.startsWith('image/') ? URL.createObjectURL(picked) : '');
+    resetEligibilityResult();
+    void runMarksOcr(picked);
   };
 
   const handleRemoveMarksFile = () => {
     if (marksPreview) URL.revokeObjectURL(marksPreview);
     setMarksFile(null);
     setMarksPreview('');
+    setMarksLoading(false);
+    setMarksOcrError('');
+    setExtractedMarks(null);
     if (marksInputRef.current) {
       marksInputRef.current.value = '';
     }
+    resetEligibilityResult();
   };
 
   const handleIncomeSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -150,15 +230,21 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     if (incomePreview) URL.revokeObjectURL(incomePreview);
     setIncomeFile(picked);
     setIncomePreview(picked.type.startsWith('image/') ? URL.createObjectURL(picked) : '');
+    resetEligibilityResult();
+    void runIncomeOcr(picked);
   };
 
   const handleRemoveIncomeFile = () => {
     if (incomePreview) URL.revokeObjectURL(incomePreview);
     setIncomeFile(null);
     setIncomePreview('');
+    setIncomeLoading(false);
+    setIncomeOcrError('');
+    setExtractedIncome(null);
     if (incomeInputRef.current) {
       incomeInputRef.current.value = '';
     }
+    resetEligibilityResult();
   };
 
   const handleCheckEligibility = () => {
@@ -167,6 +253,22 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     setMatchedSchemes([]);
     setIsEligible(false);
     setIsEngineeringResult(false);
+
+    if (!incomeFile || incomeVerification?.status !== 'verified') {
+      setEligibilityError(
+        incomeVerification?.message ||
+          'Please upload and verify your Income Certificate before checking eligibility.',
+      );
+      return;
+    }
+
+    if (!marksFile || marksVerification?.status !== 'verified') {
+      setEligibilityError(
+        marksVerification?.message ||
+          'Please upload and verify your Marks Card before checking eligibility.',
+      );
+      return;
+    }
 
     const currentProfile: StudentProfile = {
       ...profile,
@@ -240,8 +342,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           <div className="mb-6">
             <h2 className="text-xl font-bold text-slate-900">Section A — My Profile</h2>
             <p className="mt-1 text-sm text-slate-600">
-              Fill your profile details below. Scholarship eligibility is checked from your
-              Category, Income, Marks, State, and Education.
+              Fill your profile details below. Annual Income and Marks % will be verified against
+              your uploaded certificates using OCR.
             </p>
           </div>
 
@@ -314,6 +416,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     }));
                     setProfileError('');
                     setProfileSavedMsg('');
+                    resetEligibilityResult();
                   }}
                   className="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
                 >
@@ -461,6 +564,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     }));
                     setProfileError('');
                     setProfileSavedMsg('');
+                    resetEligibilityResult();
                   }}
                   className="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
                 >
@@ -486,6 +590,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     setProfile((prev) => ({ ...prev, annualIncome: e.target.value }));
                     setProfileError('');
                     setProfileSavedMsg('');
+                    resetEligibilityResult();
                   }}
                   placeholder="e.g. 180000"
                   className="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3.5 py-2 font-mono text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
@@ -508,6 +613,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     setProfile((prev) => ({ ...prev, previousMarks: e.target.value }));
                     setProfileError('');
                     setProfileSavedMsg('');
+                    resetEligibilityResult();
                   }}
                   placeholder="e.g. 82.5"
                   className="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3.5 py-2 font-mono text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
@@ -526,25 +632,25 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           </form>
         </section>
 
-        {/* SECTION B — FILE UPLOAD (REFERENCE ONLY) & CHECK ELIGIBILITY */}
+        {/* SECTION B — OCR NUMBER VERIFICATION & CHECK ELIGIBILITY */}
         <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
           <div className="mb-6">
             <h2 className="text-xl font-bold text-slate-900">
-              Section B — Check Eligibility (Upload Documents)
+              Section B — Check Eligibility (Upload &amp; Verify Numbers)
             </h2>
             <p className="mt-1 text-sm text-slate-600">
-              Attach your Marks Card and Income Certificate for reference. Eligibility is checked
-              only from your Profile Details above.
+              Upload your Marks Card and Income Certificate. OCR checks only that Marks % (within 5%)
+              and Annual Income (within 10%) match your Profile Details above.
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Marks Card Upload */}
+            {/* Marks Card Upload + OCR % Check */}
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col justify-between">
               <div>
                 <p className="text-sm font-semibold text-slate-900">1. Marks Card</p>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Image or PDF (for reference only)
+                  Image or PDF · OCR verifies Marks % matches Profile (max 5% difference)
                 </p>
 
                 <input
@@ -566,21 +672,18 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
                 {marksFile && (
                   <div className="mt-3 space-y-2.5">
-                    <div
-                      role="status"
-                      className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-700"
-                    >
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
                       <div className="flex items-center gap-2 min-w-0">
-                        {marksPreview ? (
+                        {marksPreview && (
                           <img
                             src={marksPreview}
                             alt="Uploaded Marks Card preview"
-                            className="w-8 h-8 rounded object-cover border border-emerald-200 shrink-0"
+                            className="w-8 h-8 rounded object-cover border border-slate-200 shrink-0"
                           />
-                        ) : (
-                          <CheckCircle2 className="w-4 h-4 shrink-0" />
                         )}
-                        <span className="truncate">File Uploaded · {marksFile.name}</span>
+                        <span className="font-semibold text-slate-800 truncate">
+                          {marksFile.name}
+                        </span>
                       </div>
 
                       <button
@@ -592,17 +695,59 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                         <span>Remove File</span>
                       </button>
                     </div>
+
+                    {marksLoading && (
+                      <div className="flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2.5 text-xs font-semibold text-blue-700">
+                        <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                        <span>Scanning Marks % with OCR...</span>
+                      </div>
+                    )}
+
+                    {marksOcrError && !marksLoading && (
+                      <div
+                        role="alert"
+                        className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs font-semibold text-red-700"
+                      >
+                        <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                        <span>{marksOcrError}</span>
+                      </div>
+                    )}
+
+                    {marksVerification && !marksLoading && !marksOcrError && (
+                      <div
+                        role={marksVerification.status === 'verified' ? 'status' : 'alert'}
+                        className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs font-semibold ${
+                          marksVerification.status === 'verified'
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                            : 'border-red-200 bg-red-50 text-red-700'
+                        }`}
+                      >
+                        {marksVerification.status === 'verified' ? (
+                          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                        ) : (
+                          <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                        )}
+                        <div className="space-y-0.5">
+                          <p>{marksVerification.message}</p>
+                          {extractedMarks !== null && (
+                            <p className="font-mono text-[11px] opacity-85">
+                              OCR Marks: {extractedMarks}% · Profile: {profile.previousMarks || '—'}%
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
             </div>
 
-            {/* Income Certificate Upload */}
+            {/* Income Certificate Upload + OCR Amount Check */}
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col justify-between">
               <div>
                 <p className="text-sm font-semibold text-slate-900">2. Income Certificate</p>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Image or PDF (for reference only)
+                  Image or PDF · OCR verifies Annual Income matches Profile (within 10%)
                 </p>
 
                 <input
@@ -626,21 +771,18 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
                 {incomeFile && (
                   <div className="mt-3 space-y-2.5">
-                    <div
-                      role="status"
-                      className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-700"
-                    >
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
                       <div className="flex items-center gap-2 min-w-0">
-                        {incomePreview ? (
+                        {incomePreview && (
                           <img
                             src={incomePreview}
                             alt="Uploaded Income Certificate preview"
-                            className="w-8 h-8 rounded object-cover border border-emerald-200 shrink-0"
+                            className="w-8 h-8 rounded object-cover border border-slate-200 shrink-0"
                           />
-                        ) : (
-                          <CheckCircle2 className="w-4 h-4 shrink-0" />
                         )}
-                        <span className="truncate">File Uploaded · {incomeFile.name}</span>
+                        <span className="font-semibold text-slate-800 truncate">
+                          {incomeFile.name}
+                        </span>
                       </div>
 
                       <button
@@ -652,6 +794,51 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                         <span>Remove File</span>
                       </button>
                     </div>
+
+                    {incomeLoading && (
+                      <div className="flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2.5 text-xs font-semibold text-blue-700">
+                        <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                        <span>Scanning Annual Income with OCR...</span>
+                      </div>
+                    )}
+
+                    {incomeOcrError && !incomeLoading && (
+                      <div
+                        role="alert"
+                        className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs font-semibold text-red-700"
+                      >
+                        <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                        <span>{incomeOcrError}</span>
+                      </div>
+                    )}
+
+                    {incomeVerification && !incomeLoading && !incomeOcrError && (
+                      <div
+                        role={incomeVerification.status === 'verified' ? 'status' : 'alert'}
+                        className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs font-semibold ${
+                          incomeVerification.status === 'verified'
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                            : 'border-red-200 bg-red-50 text-red-700'
+                        }`}
+                      >
+                        {incomeVerification.status === 'verified' ? (
+                          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                        ) : (
+                          <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                        )}
+                        <div className="space-y-0.5">
+                          <p>{incomeVerification.message}</p>
+                          {extractedIncome !== null && (
+                            <p className="font-mono text-[11px] opacity-85">
+                              OCR Income: Rs. {extractedIncome.toLocaleString('en-IN')} · Profile: Rs.{' '}
+                              {profile.annualIncome
+                                ? Number(profile.annualIncome).toLocaleString('en-IN')
+                                : '—'}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -670,14 +857,17 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
           <div className="mt-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <p className="text-xs text-slate-500">
-              Eligibility is checked from your Profile Details: Category, Income, Marks, State, and
-              Education.
+              {canCheckEligibility
+                ? 'Both Marks % and Annual Income are verified! Click Check Eligibility to view schemes.'
+                : 'Upload both Marks Card and Income Certificate so OCR numbers match your profile before checking eligibility.'}
             </p>
             <button
               type="button"
               onClick={handleCheckEligibility}
-              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-blue-700 px-6 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0"
+              disabled={!canCheckEligibility}
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-blue-700 px-6 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
             >
+              {(marksLoading || incomeLoading) && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>Check Eligibility</span>
             </button>
           </div>
